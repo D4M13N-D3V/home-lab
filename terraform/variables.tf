@@ -11,3 +11,12 @@ variable "piholes" {
     address = string
   }))
 }
+
+variable "talos_nodes" {
+    description = "Talos VMs, wit hthe Proxmox node, fix address, and role of each"
+    type = map(object({
+        node = string
+        address = string
+        role = string
+    }))
+}
