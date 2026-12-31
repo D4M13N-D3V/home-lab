@@ -1,5 +1,5 @@
 resource "proxmox_download_file" "debian" {
-  for_each = toset([for vm in var.piholes : vm.node])
+  for_each     = toset([for vm in var.piholes : vm.node])
   node_name    = each.key
   datastore_id = "local"
   content_type = "import"
