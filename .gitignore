@@ -1,0 +1,64 @@
+# Real inventory (hosts.example.yml is the committed template)
+ansible/inventory/*
+!ansible/inventory/hosts.example.yml
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+*.pfx
+*.ppk
+id_rsa*
+id_ecdsa*
+id_ed25519*
+homelab_proxmox*
+.ssh/
+
+# Passwords, tokens and environment files
+.env
+.env.*
+!.env.example
+.vault_pass*
+.vault-pass*
+vault_password*
+vault.yml
+vault.yaml
+secrets/
+secret.yml
+secret.yaml
+secrets.yml
+secrets.yaml
+*.secret.yml
+*.secret.yaml
+credentials*
+*.agekey
+age.key
+keys.txt
+
+# Cluster access
+kubeconfig*
+*.kubeconfig
+.kube/
+talosconfig*
+k3s-token*
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.example.tfvars
+
+# Ansible
+*.retry
+.ansible/
+ansible/collections/ansible_collections/
+ansible.log
+
+# Python, editors and macOS
+.venv/
+__pycache__/
+.idea/
+.vscode/
+*.swp
+.DS_Store
