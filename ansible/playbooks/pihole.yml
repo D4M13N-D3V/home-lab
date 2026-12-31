@@ -4,4 +4,9 @@
   become: true
   serial: 1
   roles:
-    - pihole
+    - pihole  
+- name: Copy the main Pi-hole to the others
+  hosts: pihole1
+  become: true
+  roles:
+    - nebula_sync

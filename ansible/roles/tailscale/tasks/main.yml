@@ -1,0 +1,47 @@
+---
+- name: Add Tailscale's signing key
+  ansible.builtin.get_url:
+    url: https://pkgs.tailscale.com/stable/debian/trixie.noarmor.gpg
+    dest: /usr/share/keyrings/tailscale-archive-keyring.gpg
+    checksum: sha256:3e03dacf222698c60b8e2f990b809ca1b3e104de127767864284e6c228f1fb39
+    mode: "0644"
+
+- name: Add Tailscale's package source
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/tailscale.list
+    content: |
+      deb [signed-by=/usr/share/keyrings/tailscale-archive-keyring.gpg] https://pkgs.tailscale.com/stable/debian trixie main
+    mode: "0644"
+
+- name: Install Tailscale
+  ansible.builtin.apt:
+    name: tailscale
+    update_cache: true
+
+- name: Let the routers pass traffic on
+  ansible.posix.sysctl:
+    name: net.ipv4.ip_forward
+    value: "1"
+    sysctl_file: /etc/sysctl.d/99-tailscale.conf
+  when: inventory_hostname in tailscale_routers
+
+- name: Check whether this machine has joined
+  ansible.builtin.command: tailscale status --json
+  register: tailscale_status
+  changed_when: false
+
+- name: Join your Tailscale network
+  ansible.builtin.command:
+    argv:
+      - tailscale
+      - up
+      - --accept-dns=false
+      - "--auth-key={{ lookup('ansible.builtin.pipe', 'security find-generic-password -s homelab-tailscale -a authkey -w') }}"
+  when: (tailscale_status.stdout | from_json).BackendState != 'Running'
+  no_log: true
+
+- name: Offer the home network to your other devices
+  ansible.builtin.command:
+    argv: [tailscale, set, "--advertise-routes={{ tailscale_route }}"]
+  when: inventory_hostname in tailscale_routers
+  changed_when: false

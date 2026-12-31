@@ -1,0 +1,7 @@
+---
+- name: Put the servers and Pi-holes on Tailscale
+  hosts: proxmox:pihole
+  become: true
+  serial: 1
+  roles:
+    - tailscale

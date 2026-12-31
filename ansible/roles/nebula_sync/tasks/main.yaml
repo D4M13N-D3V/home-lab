@@ -1,0 +1,65 @@
+---
+- name: Create the nebula-sync folders
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0700"
+  loop:
+    - /etc/nebula-sync
+    - /opt/nebula-sync
+
+- name: Download nebula-sync
+  ansible.builtin.get_url:
+    url: "https://github.com/lovelaze/nebula-sync/releases/download/v{{ nebula_sync_version }}/nebula-sync_{{ nebula_sync_version }}_linux_amd64.tar.gz"
+    dest: "/opt/nebula-sync/nebula-sync-{{ nebula_sync_version }}.tar.gz"
+    checksum: "sha256:{{ nebula_sync_sha256 }}"
+    mode: "0600"
+
+- name: Unpack nebula-sync
+  ansible.builtin.unarchive:
+    src: "/opt/nebula-sync/nebula-sync-{{ nebula_sync_version }}.tar.gz"
+    dest: /usr/local/bin
+    remote_src: true
+    include: [nebula-sync]
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Write the main Pi-hole's address and password
+  ansible.builtin.copy:
+    dest: /etc/nebula-sync/primary
+    content: "https://{{ ansible_host }}|{{ lookup('ansible.builtin.pipe', 'security find-generic-password -s homelab-pihole -w -a ' ~ inventory_hostname) }}"
+    mode: "0600"
+  no_log: true
+
+- name: Write the other Pi-holes' addresses and passwords
+  ansible.builtin.copy:
+    dest: /etc/nebula-sync/replicas
+    content: >-
+      {%- for host in groups['pihole'] | difference([inventory_hostname]) -%}
+      https://{{ hostvars[host].ansible_host }}|{{ lookup('ansible.builtin.pipe', 'security find-generic-password -s homelab-pihole -w -a ' ~ host) }}{{ '' if loop.last else ',' }}
+      {%- endfor -%}
+    mode: "0600"
+  no_log: true
+
+- name: Install the service and its timer
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop:
+    - nebula-sync.service
+    - nebula-sync.timer
+
+- name: Turn on the hourly timer
+  ansible.builtin.systemd_service:
+    name: nebula-sync.timer
+    state: started
+    enabled: true
+    daemon_reload: true
+
+- name: Sync now
+  ansible.builtin.systemd_service:
+    name: nebula-sync.service
+    state: started
+  changed_when: false

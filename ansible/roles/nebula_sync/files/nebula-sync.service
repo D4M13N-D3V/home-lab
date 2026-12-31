@@ -1,0 +1,25 @@
+[Unit]
+Description=Copy this Pi-hole's settings to the others
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+LoadCredential=primary:/etc/nebula-sync/primary
+LoadCredential=replicas:/etc/nebula-sync/replicas
+Environment=PRIMARY_FILE=%d/primary
+Environment=REPLICAS_FILE=%d/replicas
+Environment=CLIENT_SKIP_TLS_VERIFICATION=true
+Environment=CLIENT_TIMEOUT_SECONDS=120
+Environment=FULL_SYNC=false
+Environment=RUN_GRAVITY=true
+Environment=SYNC_CONFIG_DNS=true
+Environment=SYNC_GRAVITY_GROUP=true
+Environment=SYNC_GRAVITY_AD_LIST=true
+Environment=SYNC_GRAVITY_AD_LIST_BY_GROUP=true
+Environment=SYNC_GRAVITY_DOMAIN_LIST=true
+Environment=SYNC_GRAVITY_DOMAIN_LIST_BY_GROUP=true
+Environment=SYNC_GRAVITY_CLIENT=true
+Environment=SYNC_GRAVITY_CLIENT_BY_GROUP=true
+ExecStart=/usr/local/bin/nebula-sync run
