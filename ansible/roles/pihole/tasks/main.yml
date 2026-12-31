@@ -1,0 +1,39 @@
+---
+- name: Create the Pi-hole settings folder
+  ansible.builtin.file:
+    path: /etc/pihole
+    state: directory
+    mode: "0755"
+
+- name: Write the starting settings
+  ansible.builtin.copy:
+    dest: /etc/pihole/pihole.toml
+    content: |
+      [dns]
+        upstreams = {{ pihole_upstreams | to_json }}
+    mode: "0644"
+    force: false
+
+- name: Download the installer
+  ansible.builtin.get_url:
+    url: "https://raw.githubusercontent.com/pi-hole/pi-hole/{{ pihole_version }}/automated%20install/basic-install.sh"
+    dest: /root/pihole-install.sh
+    checksum: "sha256:{{ pihole_installer_sha256 }}"
+    mode: "0700"
+
+- name: Install Pi-hole
+  ansible.builtin.command:
+    cmd: bash /root/pihole-install.sh --unattended
+    creates: /etc/pihole/gravity.db
+
+- name: Look up the current blocklists
+  ansible.builtin.command:
+    argv: [pihole-FTL, sqlite3, -ni, /etc/pihole/gravity.db, SELECT address FROM adlist]
+  register: pihole_lists
+  changed_when: false
+
+- name: Add the blocklist
+  ansible.builtin.command:
+    argv: [/opt/pihole/gravity.sh, --addadlist, "{{ pihole_blocklist }}"]
+  when: pihole_blocklist not in pihole_lists.stdout_lines
+  notify: Rebuild the block list

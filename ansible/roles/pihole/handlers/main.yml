@@ -1,0 +1,3 @@
+---
+- name: Rebuild the block list
+  ansible.builtin.command: pihole -g
