@@ -17,8 +17,8 @@ and no real addresses appear here. Node 1 is the one that runs the firewall.
 | Kubernetes | Talos Linux VMs on all three nodes |
 | VM layout | One control plane VM and one worker VM per node **(proposed)** |
 | Storage | Longhorn on the nodes' own disks, with no separate storage server |
-| Firewall | A VM on node 1, in front of the Google Fiber router, running OPNsense **(proposed)** |
-| DNS | Two Pi-holes outside Kubernetes |
+| Firewall | A VM on node 1, in front of the Google Fiber router, running OPNsense |
+| DNS | Two Pi-holes outside Kubernetes, behind the firewall, on nodes 2 and 3 |
 | Load balancer | One fixed address for the cluster, using MetalLB **(proposed)** |
 | Reverse proxy | Traefik, inside the cluster only |
 | Certificates and DNS records | cert-manager and ExternalDNS |
@@ -185,8 +185,10 @@ admin pages.
 
 ### DNS and certificates
 
-- Run the Pi-holes on two different nodes, preferably nodes 2 and 3
-  **(proposed)**, so that DNS does not depend on the firewall's node.
+- Run one Pi-hole on node 2 and one on node 3, so that DNS does not depend on
+  the firewall's node. The Google router's DHCP hands out both addresses.
+- Leave OPNsense's own DNS blocklists off. It sees every lookup as coming from
+  the Google router, so it could not tell devices apart.
 - ExternalDNS writes app names into Pi-hole and
   [needs Pi-hole 6 or newer](https://github.com/kubernetes-sigs/external-dns/blob/master/docs/tutorials/pihole.md).
   Its Pi-hole settings take a single server, so run one ExternalDNS per Pi-hole
