@@ -47,7 +47,14 @@ k3s-token*
 *.tfstate
 *.tfstate.*
 *.tfvars
+*.tfvars.json
 !*.example.tfvars
+*.tfplan
+tfplan*
+.terraformrc
+terraform.rc
+crash.log
+crash.*.log
 
 # Ansible
 *.retry
