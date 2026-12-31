@@ -50,6 +50,13 @@ resource "talos_machine_configuration_apply" "this" {
         hostname   = each.key
         auto       = "off"
       }),
+      yamlencode({
+        apiVersion = "v1alpha1"
+        kind       = "KubeNodeConfig"
+        labels = {
+          "topology.kubernetes.io/zone" = each.value.node
+        }
+      }),
     ],
     each.value.role == "controlplane" ? [
       yamlencode({
@@ -57,6 +64,21 @@ resource "talos_machine_configuration_apply" "this" {
         kind       = "Layer2VIPConfig"
         name       = var.cluster_vip
         link       = "eth0"
+      }),
+    ] : [],
+
+    each.value.role == "worker" ? [
+      yamlencode({
+        apiVersion = "v1alpha1"
+        kind       = "UserVolumeConfig"
+        name       = "longhorn"
+        provisioning = {
+          diskSelector = {
+            match = "!system_disk && disk.size > 400u * GB"
+          }
+          minSize = "400GB"
+          grow    = true
+        }
       }),
     ] : [],
   )
