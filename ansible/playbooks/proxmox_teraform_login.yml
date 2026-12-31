@@ -9,8 +9,8 @@
       VM.Allocate VM.Audit VM.Clone VM.PowerMgmt VM.GuestAgent.Audit
       VM.Config.CDROM VM.Config.CPU VM.Config.Cloudinit VM.Config.Disk
       VM.Config.HWType VM.Config.Memory VM.Config.Network VM.Config.Options
-      Datastore.AllocateSpace Datastore.AllocateTemplate Datastore.Audit
-      SDN.Audit SDN.Use Sys.Audit Sys.AccessNetwork
+      Datastore.Allocate Datastore.AllocateSpace Datastore.AllocateTemplate
+      Datastore.Audit SDN.Audit SDN.Use Sys.Audit Sys.AccessNetwork 
   tasks:
     - name: Look up what already exists
       ansible.builtin.command: "pveum {{ item }} list --output-format json"
@@ -24,6 +24,15 @@
         argv: [pveum, role, add, "{{ tf_role }}", --privs, "{{ tf_privs }}"]
       when: tf_role not in (existing.results[0].stdout | from_json | map(attribute='roleid'))
 
+    - name: Keep the role's permissions up to date
+      ansible.builtin.command:
+        argv: [pveum, role, modify, "{{ tf_role }}", --privs, "{{ tf_privs }}"]
+      vars:
+        current: "{{ existing.results[0].stdout | from_json | selectattr('roleid', 'eq', tf_role) | map(attribute='privs') | first | default('') }}"
+      when:
+        - current != ''
+        - current.split(',') | sort != tf_privs.split() | sort
+        
     - name: Create the user
       ansible.builtin.command:
         argv: [pveum, user, add, "{{ tf_user }}", --comment, Terraform automation]

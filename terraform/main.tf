@@ -1,18 +1,18 @@
 terraform {
   required_providers {
-    proxmox={
-        source = "bpg/proxmox",
-        version = "~> 0.127.0"
+    proxmox = {
+      source  = "bpg/proxmox",
+      version = "~> 0.127.0"
     }
   }
 }
 
 provider "proxmox" {
-  insecure=true
+  insecure = true
 }
 
 data "proxmox_virtual_environment_nodes" "all" {}
 
 output "node_names" {
-    value = data.proxmox_virtual_environment_nodes.all.names
+  value = data.proxmox_virtual_environment_nodes.all.names
 }
