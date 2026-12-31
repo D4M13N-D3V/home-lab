@@ -1,15 +1,13 @@
----
-# Copy to hosts.yml, which git ignores, and replace the placeholder values.
 all:
   children:
-    proxmox:
+    proxmox:                # a group you can target by name
       hosts:
-        node1:
-          ansible_host: 192.0.2.11
-        node2:
-          ansible_host: 192.0.2.12
-        node3:
-          ansible_host: 192.0.2.13
-      vars:
+        node1:              # medusa
+          ansible_host: 192.168.1.117
+        node2:              # apollo
+          ansible_host: 192.168.1.127
+        node3:              # iris
+          ansible_host: 192.168.1.181
+      vars:                 # settings shared by the group
         ansible_user: root
-        ansible_ssh_private_key_file: ~/.ssh/your_key
+        ansible_ssh_private_key_file: ~/.ssh/homelab_proxmox
