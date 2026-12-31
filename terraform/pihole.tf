@@ -1,13 +1,16 @@
 resource "proxmox_download_file" "debian" {
-  node_name    = var.test_node
+  for_each = toset([for vm in var.piholes : vm.node])
+  node_name    = each.key
   datastore_id = "local"
   content_type = "import"
   url          = "https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2"
 }
 
-resource "proxmox_virtual_environment_vm" "test" {
-  name            = "test-vm"
-  node_name       = var.test_node
+resource "proxmox_virtual_environment_vm" "pihole" {
+  for_each = var.piholes
+
+  name            = each.key
+  node_name       = each.value.node
   stop_on_destroy = true
 
   cpu {
@@ -16,12 +19,12 @@ resource "proxmox_virtual_environment_vm" "test" {
   }
 
   memory {
-    dedicated = 2048
+    dedicated = 1024
   }
 
   disk {
     datastore_id = "local-lvm"
-    import_from  = proxmox_download_file.debian.id
+    import_from  = proxmox_download_file.debian[each.value.node].id
     interface    = "scsi0"
     size         = 10
   }
@@ -35,9 +38,14 @@ resource "proxmox_virtual_environment_vm" "test" {
   initialization {
     datastore_id = "local-lvm"
 
+    dns {
+      servers = ["1.1.1.1", "9.9.9.9"]
+    }
+
     ip_config {
       ipv4 {
-        address = "dhcp"
+        address = "${each.value.address}/24"
+        gateway = var.gateway
       }
     }
 
