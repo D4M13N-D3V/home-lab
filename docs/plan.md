@@ -48,18 +48,17 @@ flowchart TD
     end
 
     router["Google Fiber router"]
-    wifi["Wi-Fi and home devices"]
     switch["Basic switch, no VLANs"]
     node2["Node 2 (Proxmox)"]
     node3["Node 3 (Proxmox)"]
 
     fiber --> p2
     p3 -->|"router WAN port"| router
-    router --- wifi
     router -->|"router LAN port"| switch
     switch --- p1
     switch --- node2
     switch --- node3
+    wifi["Wi-Fi and home devices"] --- router
 ```
 
 1. Fiber handoff to node 1, port 2.
