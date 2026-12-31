@@ -1,30 +1,35 @@
 # home-lab
 
 My entire homelab as infrastructure as code: Terraform to create the virtual
-machines and other resources, Ansible to turn them into clusters, and Argo CD
-manifests for what runs on them.
+machines and the Talos Kubernetes cluster, Ansible to configure the machines
+around it, and Argo CD manifests for what runs on it.
 
 > **Status:** starting layout only. There is no working Terraform, playbook
 > or manifest yet.
+
+**[Read the plan](docs/plan.md)** for the design, network diagram and open
+questions.
 
 ## Layout
 
 | Path | Purpose |
 | --- | --- |
-| `terraform/` | Virtual machines, networks and storage on Proxmox. |
+| `docs/` | The [homelab plan](docs/plan.md). |
+| `terraform/` | Virtual machines on Proxmox, and the Talos cluster on them. |
 | `ansible/inventory/` | Which hosts Ansible manages. The real inventory is kept out of git. |
-| `ansible/playbooks/` | Playbooks that configure the machines and create the clusters. |
+| `ansible/playbooks/` | Playbooks that configure the Proxmox hosts and the Pi-holes. |
 | `ansible/roles/` | Reusable roles used by the playbooks. |
 | `argocd/bootstrap/` | Manifests that install Argo CD and point it at this repository. |
 | `argocd/apps/` | One folder per application that Argo CD deploys. |
 
 ## How it fits together
 
-1. Terraform creates the virtual machines and other resources on the three-node
-   Proxmox cluster.
-2. Ansible configures the machines and creates the Kubernetes cluster on them.
-3. The bootstrap manifests install Argo CD.
-4. Argo CD keeps the applications in `argocd/apps/` in sync with `main`.
+1. Ansible configures the three Proxmox hosts.
+2. Terraform creates the virtual machines on Proxmox and bootstraps the Talos
+   Kubernetes cluster. Talos has no SSH, so Ansible does not manage it.
+3. Ansible sets up the two Pi-holes, which run outside Kubernetes.
+4. The bootstrap manifests install Argo CD.
+5. Argo CD keeps the applications in `argocd/apps/` in sync with `main`.
 
 ## Getting started
 
