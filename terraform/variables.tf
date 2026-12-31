@@ -20,3 +20,8 @@ variable "talos_nodes" {
         role = string
     }))
 }
+
+variable "cluster_vip" {
+  description = "Shared address for the Kubernetes API"
+  type        = string
+}
