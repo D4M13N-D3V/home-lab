@@ -7,7 +7,11 @@ clusters:
     cluster: {server: "http://127.0.0.1:8001"}
 users:
   - name: homarr
-    user: {tokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token}
+    user:
+      # Homarr's library doesn't know the usual "tokenFile" setting, only this form.
+      auth-provider:
+        name: tokenFile
+        config: {tokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token}
 contexts:
   - name: homelab
     context: {cluster: homelab, user: homarr}
