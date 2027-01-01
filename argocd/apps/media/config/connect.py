@@ -4,6 +4,9 @@ Each step looks first and only changes what's missing, so it's safe to run again
 and it leaves alone anything you change later in the apps.
 """
 
+import base64
+import hashlib
+import hmac
 import json
 import os
 import time
@@ -13,11 +16,14 @@ import urllib.request
 
 PASSWORD = os.environ["PASSWORD"]
 KEY = os.environ["API_KEY"]
+INTERNAL = os.environ["INTERNAL_KEY"]  # signs in to Jellystat
 DOMAIN = os.environ["DOMAIN"]
 USER = "admin"
 
 RADARR = "http://radarr:7878/api/v3"
 SONARR = "http://sonarr:8989/api/v3"
+LIDARR = "http://lidarr:8686/api/v1"
+READARR = "http://readarr:8787/api/v1"
 PROWLARR = "http://prowlarr:9696/api/v1"
 JELLYFIN = "http://jellyfin:8096"
 SEERR = "http://seerr:5055/api/v1"
@@ -75,9 +81,17 @@ def arr_login(name, api):
 
 def arr_folder(name, api, path):
     folders, _ = call("GET", f"{api}/rootfolder", headers=ARR)
-    if path not in [folder["path"].rstrip("/") for folder in folders]:
-        call("POST", f"{api}/rootfolder", {"path": path}, ARR)
-        changed(f"{name} folder")
+    if path in [folder["path"].rstrip("/") for folder in folders]:
+        return
+    body = {"path": path}
+    if api in (LIDARR, READARR):  # these two also want default choices for the folder
+        quality, _ = call("GET", f"{api}/qualityprofile", headers=ARR)
+        metadata, _ = call("GET", f"{api}/metadataprofile", headers=ARR)
+        body.update(name=path.rsplit("/", 1)[-1], defaultQualityProfileId=quality[0]["id"],
+                    defaultMetadataProfileId=metadata[0]["id"], defaultMonitorOption="all",
+                    defaultNewItemMonitorOption="all", defaultTags=[], isCalibreLibrary=False)
+    call("POST", f"{api}/rootfolder", body, ARR)
+    changed(f"{name} folder")
 
 
 def arr_add(name, api, kind, implementation, label, values, extra):
@@ -123,33 +137,38 @@ def jellyfin():
     changed("Jellyfin login")
 
 
-def jellyfin_setup():
-    """Add the libraries, and return the key that Radarr and Sonarr use."""
-    client = 'MediaBrowser Client="ansible", Device="ansible", DeviceId="ansible", Version="1"'
+def jellyfin_session():
+    client = 'MediaBrowser Client="homelab", Device="homelab", DeviceId="homelab", Version="1"'
     session, _ = call("POST", f"{JELLYFIN}/Users/AuthenticateByName",
                       {"Username": USER, "Pw": PASSWORD}, {"Authorization": client})
-    signed_in = {"Authorization": f'{client}, Token="{session["AccessToken"]}"'}
+    return {"Authorization": f'{client}, Token="{session["AccessToken"]}"'}
 
+
+def jellyfin_key(signed_in, name):
+    """Find the key with this name, or make it."""
+    def find():
+        keys, _ = call("GET", f"{JELLYFIN}/Auth/Keys", headers=signed_in)
+        return next((k["AccessToken"] for k in keys["Items"] if k["AppName"] == name), None)
+
+    if not find():
+        call("POST", f"{JELLYFIN}/Auth/Keys?{urllib.parse.urlencode({'app': name})}", headers=signed_in)
+        changed(f"Jellyfin key: {name}")
+    return find()
+
+
+def jellyfin_libraries(signed_in):
     folders, _ = call("GET", f"{JELLYFIN}/Library/VirtualFolders", headers=signed_in)
     names = [folder["Name"] for folder in folders]
-    for name, kind, path in (("Movies", "movies", "/media/movies"), ("TV", "tvshows", "/media/tv")):
+    for name, kind, path in (
+            ("Movies", "movies", "/media/movies"), ("TV", "tvshows", "/media/tv"),
+            ("Music", "music", "/media/music"), ("Books", "books", "/media/books"),
+            ("Comics", "books", "/media/comics")):
         if name not in names:
             query = urllib.parse.urlencode({"name": name, "collectionType": kind, "refreshLibrary": "true"})
             call("POST", f"{JELLYFIN}/Library/VirtualFolders?{query}", {"LibraryOptions": {
                 "Enabled": True, "EnableRealtimeMonitor": False, "AutomaticRefreshIntervalDays": 30,
                 "PathInfos": [{"Path": path}]}}, signed_in)
             changed(f"Jellyfin library: {name}")
-
-    def find_key():
-        keys, _ = call("GET", f"{JELLYFIN}/Auth/Keys", headers=signed_in)
-        return next((k["AccessToken"] for k in keys["Items"] if k["AppName"] == "Radarr and Sonarr"), None)
-
-    if not find_key():
-        call("POST", f"{JELLYFIN}/Auth/Keys?app=Radarr%20and%20Sonarr", headers=signed_in)
-        changed("Jellyfin key")
-    key = find_key()
-    call("POST", f"{JELLYFIN}/Sessions/Logout", headers=signed_in)
-    return key
 
 
 def arr_notify_jellyfin(name, api, triggers, key):
@@ -210,34 +229,168 @@ def bazarr():
     changed("Bazarr")
 
 
-arr_login("Radarr", RADARR)
-arr_login("Sonarr", SONARR)
-arr_login("Prowlarr", PROWLARR)
-arr_folder("Radarr", RADARR, "/media/movies")
-arr_folder("Sonarr", SONARR, "/media/tv")
-for app, port in (("Radarr", 7878), ("Sonarr", 8989)):
-    arr_add("Prowlarr", PROWLARR, "applications", app, app, {
-        "prowlarrUrl": "http://prowlarr:9696", "baseUrl": f"http://{app.lower()}:{port}",
-        "apiKey": KEY}, {"syncLevel": "fullSync"})
+def kapowarr():
+    url = "http://kapowarr:5656/api"
+    wait_for("http://kapowarr:5656/")
+    try:
+        answer, _ = call("POST", f"{url}/auth", {})
+    except SystemExit:  # an empty login is refused, so it already has one
+        answer, _ = call("POST", f"{url}/auth", {"username": USER, "password": PASSWORD})
+        new = False
+    else:
+        new = True
+    key = "api_key=" + answer["result"]["api_key"]
+    if new:
+        call("POST", f"{url}/rootfolder?{key}", {"folder": "/media/comics"})
+        call("PUT", f"{url}/settings?{key}", {"auth_username": USER, "auth_password": PASSWORD})
+        changed("Kapowarr")
+    clients, _ = call("GET", f"{url}/externalclients?{key}")
+    if not clients["result"] and running("http://qbittorrent:8080/"):
+        call("POST", f"{url}/externalclients?{key}", {
+            "download_type": 2, "client_type": "qBittorrent", "title": "qBittorrent", "enabled": True,
+            "base_url": "http://qbittorrent:8080", "username": USER, "password": PASSWORD})
+        changed("Kapowarr: qBittorrent")
 
-jellyfin()
-if not (has(RADARR, "notification", "MediaBrowser") and has(SONARR, "notification", "MediaBrowser")):
-    jellyfin_token = jellyfin_setup()
-    arr_notify_jellyfin("Radarr", RADARR, {
-        "onDownload": True, "onUpgrade": True, "onRename": True, "onMovieDelete": True,
-        "onMovieFileDelete": True}, jellyfin_token)
-    arr_notify_jellyfin("Sonarr", SONARR, {
-        "onDownload": True, "onUpgrade": True, "onRename": True, "onSeriesDelete": True,
-        "onEpisodeFileDelete": True}, jellyfin_token)
-seerr()
-bazarr()
 
-# qBittorrent only runs once the VPN is connected, so it can join later.
-if running("http://qbittorrent:8080/"):
+def autobrr():
+    url = "http://autobrr:7474/api"
+    wait_for(f"{url}/healthz/liveness")
+    if not running(f"{url}/auth/onboard"):
+        return
+    call("POST", f"{url}/auth/onboard", {"username": USER, "password": PASSWORD})
+    _, headers = call("POST", f"{url}/auth/login", {"username": USER, "password": PASSWORD})
+    cookie = {"Cookie": headers["Set-Cookie"].split(";")[0]}
+    for name, port in (("Radarr", 7878), ("Sonarr", 8989), ("Lidarr", 8686), ("Readarr", 8787)):
+        call("POST", f"{url}/downloaders", {
+            "name": name, "type": name.upper(), "enabled": True,
+            "host": f"http://{name.lower()}:{port}", "settings": {"apikey": KEY}}, cookie)
+    call("POST", f"{url}/downloaders", {
+        "name": "qBittorrent", "type": "QBITTORRENT", "enabled": True, "host": "http://qbittorrent:8080",
+        "username": USER, "password": PASSWORD, "settings": {}}, cookie)
+    changed("autobrr")
+
+
+def jellystat_session():
+    """Jellystat trusts any login that's signed with the key we gave it."""
+    def encode(data):
+        return base64.urlsafe_b64encode(data).rstrip(b"=")
+
+    text = encode(b'{"alg":"HS256","typ":"JWT"}') + b"." + encode(
+        json.dumps({"user": {"id": 1, "username": USER}, "iat": int(time.time())}).encode())
+    signature = hmac.new(INTERNAL.encode(), text, hashlib.sha256).digest()
+    return {"Authorization": f"Bearer {(text + b'.' + encode(signature)).decode()}"}
+
+
+def jellystat():
+    url = "http://jellystat:3000"
+    wait_for(f"{url}/auth/isConfigured")
+    state, _ = call("GET", f"{url}/auth/isConfigured")
+    if state["state"] >= 2:
+        return
+    if state["state"] == 0:
+        # People sign in with JS_USER and JS_PASSWORD, so this one is never used.
+        call("POST", f"{url}/auth/createuser", {"username": USER, "password": os.urandom(32).hex()})
+    call("POST", f"{url}/auth/configSetup", {
+        "JF_HOST": JELLYFIN, "JF_API_KEY": jellyfin_key(jellyfin_session(), "Jellystat")},
+        jellystat_session())
+    changed("Jellystat")
+
+
+def jellystat_key(name):
+    url = "http://jellystat:3000/api/keys"
+    for _ in range(2):
+        keys, _ = call("GET", url, headers=jellystat_session())
+        for key in keys:
+            if key["name"] == name:
+                return key["key"]
+        call("POST", url, {"name": name}, jellystat_session())
+    raise SystemExit("Jellystat didn't make a key")
+
+
+def dispatcharr():
+    url = "http://dispatcharr:9191/api/accounts/initialize-superuser/"
+    wait_for(url)
+    state, _ = call("GET", url)
+    if not state["superuser_exists"]:
+        call("POST", url, {"username": USER, "password": PASSWORD, "email": ""})
+        changed("Dispatcharr login")
+
+
+def profilarr():
+    url = "http://profilarr:6868/auth/setup"
+    wait_for("http://profilarr:6868/auth/login")
+    with urllib.request.urlopen(url, timeout=30) as response:
+        if not response.url.endswith("/auth/setup"):
+            return  # it sent us to the login page, so it's already set up
+    call("POST", url, {"username": USER, "password": PASSWORD, "confirmPassword": PASSWORD},
+         {"Origin": f"https://profilarr.{DOMAIN}"}, form=True)
+    changed("Profilarr login")
+
+
+def tdarr():
+    url = "http://tdarr:8265/api/v2"
+    wait_for(f"{url}/status")
+    try:
+        call("POST", f"{url}/public/auth/register", {"username": USER, "password": PASSWORD})
+    except SystemExit:
+        return  # it only accepts the first person, so it's already set up
+    changed("Tdarr login")
+
+
+def arrs():
+    """Radarr, Sonarr, Lidarr, Readarr and Prowlarr."""
+    arr_login("Prowlarr", PROWLARR)
+    for name, api, port, folder in (
+            ("Radarr", RADARR, 7878, "/media/movies"), ("Sonarr", SONARR, 8989, "/media/tv"),
+            ("Lidarr", LIDARR, 8686, "/media/music"), ("Readarr", READARR, 8787, "/media/books")):
+        arr_login(name, api)
+        arr_folder(name, api, folder)
+        arr_add("Prowlarr", PROWLARR, "applications", name, name, {
+            "prowlarrUrl": "http://prowlarr:9696", "baseUrl": f"http://{name.lower()}:{port}",
+            "apiKey": KEY}, {"syncLevel": "fullSync"})
+
+
+def jellyfin_links():
+    jellyfin()
+    wanted = (
+        ("Radarr", RADARR, {"onDownload": True, "onUpgrade": True, "onRename": True,
+                            "onMovieDelete": True, "onMovieFileDelete": True}),
+        ("Sonarr", SONARR, {"onDownload": True, "onUpgrade": True, "onRename": True,
+                            "onSeriesDelete": True, "onEpisodeFileDelete": True}),
+        ("Lidarr", LIDARR, {"onReleaseImport": True, "onUpgrade": True, "onRename": True}))
+    if all(has(api, "notification", "MediaBrowser") for _, api, _ in wanted):
+        return
+    signed_in = jellyfin_session()
+    jellyfin_libraries(signed_in)
+    key = jellyfin_key(signed_in, "Radarr and Sonarr")
+    for name, api, triggers in wanted:
+        arr_notify_jellyfin(name, api, triggers, key)
+
+
+def downloads():
+    # qBittorrent only runs once the VPN is connected, so it can join later.
+    if not running("http://qbittorrent:8080/"):
+        print("qBittorrent isn't running yet, so it will be connected on a later run")
+        return
     client = {"host": "qbittorrent", "port": 8080, "username": USER, "password": PASSWORD}
-    arr_add("Radarr", RADARR, "downloadclient", "QBittorrent", "qBittorrent",
-            {**client, "movieCategory": "radarr"}, {"enable": True})
-    arr_add("Sonarr", SONARR, "downloadclient", "QBittorrent", "qBittorrent",
-            {**client, "tvCategory": "tv-sonarr"}, {"enable": True})
-else:
-    print("qBittorrent isn't running yet, so it will be connected on a later run")
+    for name, api, category in (
+            ("Radarr", RADARR, {"movieCategory": "radarr"}), ("Sonarr", SONARR, {"tvCategory": "tv-sonarr"}),
+            ("Lidarr", LIDARR, {"musicCategory": "lidarr"}), ("Readarr", READARR, {"musicCategory": "readarr"})):
+        arr_add(name, api, "downloadclient", "QBittorrent", "qBittorrent",
+                {**client, **category}, {"enable": True})
+
+
+def main():
+    failed = []
+    for step in (arrs, jellyfin_links, seerr, bazarr, downloads, kapowarr, autobrr, jellystat,
+                 dispatcharr, profilarr, tdarr):
+        try:
+            step()
+        except (Exception, SystemExit) as error:  # one broken app shouldn't hold up the others
+            print(f"failed: {step.__name__}: {type(error).__name__}: {error}")
+            failed.append(step.__name__)
+    raise SystemExit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

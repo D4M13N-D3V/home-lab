@@ -1,0 +1,60 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: profilarr
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests: {storage: 2Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: profilarr
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: profilarr}
+  template:
+    metadata:
+      labels: {app: profilarr}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      containers:
+        - name: profilarr
+          image: ghcr.io/dictionarry-hub/profilarr:2.3.1
+          env:
+            - {name: PUID, value: "1000"}
+            - {name: PGID, value: "1000"}
+            - {name: TZ, value: "Etc/UTC"}
+            - {name: ORIGIN, value: "https://profilarr.home.d4m13n.dev"}
+          ports:
+            - containerPort: 6868
+          startupProbe:
+            tcpSocket: {port: 6868}
+            periodSeconds: 5
+            failureThreshold: 90
+          readinessProbe:
+            tcpSocket: {port: 6868}
+            timeoutSeconds: 5
+          resources:
+            requests: {cpu: 50m, memory: 256Mi}
+          volumeMounts:
+            - {name: config, mountPath: /config}
+      volumes:
+        - name: config
+          persistentVolumeClaim: {claimName: profilarr}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: profilarr
+spec:
+  selector: {app: profilarr}
+  ports:
+    - port: 6868

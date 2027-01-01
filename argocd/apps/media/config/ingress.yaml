@@ -56,3 +56,80 @@ spec:
             pathType: Prefix
             backend:
               service: {name: qbittorrent, port: {number: 8080}}
+    - host: lidarr.home.d4m13n.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: lidarr, port: {number: 8686}}
+    - host: readarr.home.d4m13n.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: readarr, port: {number: 8787}}
+    - host: kapowarr.home.d4m13n.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: kapowarr, port: {number: 5656}}
+    - host: autobrr.home.d4m13n.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: autobrr, port: {number: 7474}}
+    - host: tdarr.home.d4m13n.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: tdarr, port: {number: 8265}}
+    - host: wizarr.home.d4m13n.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: wizarr, port: {number: 5690}}
+    - host: dozzle.home.d4m13n.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: dozzle, port: {number: 8080}}
+    - host: dispatcharr.home.d4m13n.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: dispatcharr, port: {number: 9191}}
+    - host: homarr.home.d4m13n.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: homarr, port: {number: 7575}}
+    - host: jellystat.home.d4m13n.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: jellystat, port: {number: 3000}}
+    - host: profilarr.home.d4m13n.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: profilarr, port: {number: 6868}}

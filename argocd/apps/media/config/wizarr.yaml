@@ -1,0 +1,60 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: wizarr
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests: {storage: 1Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wizarr
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: wizarr}
+  template:
+    metadata:
+      labels: {app: wizarr}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      containers:
+        - name: wizarr
+          image: ghcr.io/wizarrrr/wizarr:v2026.12.2
+          env:
+            - {name: PUID, value: "1000"}
+            - {name: PGID, value: "1000"}
+            - {name: TZ, value: "Etc/UTC"}
+            - {name: APP_URL, value: "https://wizarr.home.d4m13n.dev"}
+          ports:
+            - containerPort: 5690
+          startupProbe:
+            tcpSocket: {port: 5690}
+            periodSeconds: 5
+            failureThreshold: 90
+          readinessProbe:
+            tcpSocket: {port: 5690}
+            timeoutSeconds: 5
+          resources:
+            requests: {cpu: 50m, memory: 256Mi}
+          volumeMounts:
+            - {name: config, mountPath: /data}
+      volumes:
+        - name: config
+          persistentVolumeClaim: {claimName: wizarr}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: wizarr
+spec:
+  selector: {app: wizarr}
+  ports:
+    - port: 5690

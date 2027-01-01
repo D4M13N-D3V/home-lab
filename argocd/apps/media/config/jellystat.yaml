@@ -1,0 +1,127 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: jellystat-db
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests: {storage: 5Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jellystat-db
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: jellystat-db}
+  template:
+    metadata:
+      labels: {app: jellystat-db}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      containers:
+        - name: jellystat-db
+          image: postgres:15.20
+          env:
+            - {name: POSTGRES_DB, value: "jfstat"}
+            - {name: POSTGRES_USER, value: "jellystat"}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: media-internal, key: password}}
+          ports:
+            - containerPort: 5432
+          startupProbe:
+            tcpSocket: {port: 5432}
+            periodSeconds: 5
+            failureThreshold: 90
+          readinessProbe:
+            tcpSocket: {port: 5432}
+            timeoutSeconds: 5
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+          volumeMounts:
+            - {name: config, mountPath: /var/lib/postgresql/data, subPath: data}
+      volumes:
+        - name: config
+          persistentVolumeClaim: {claimName: jellystat-db}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: jellystat-db
+spec:
+  selector: {app: jellystat-db}
+  ports:
+    - port: 5432
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: jellystat
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests: {storage: 5Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jellystat
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: jellystat}
+  template:
+    metadata:
+      labels: {app: jellystat}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      containers:
+        - name: jellystat
+          image: cyfershepard/jellystat:1.1.12
+          env:
+            - {name: POSTGRES_USER, value: "jellystat"}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: media-internal, key: password}}
+            - {name: POSTGRES_IP, value: "jellystat-db"}
+            - {name: POSTGRES_PORT, value: "5432"}
+            - name: JWT_SECRET
+              valueFrom: {secretKeyRef: {name: media-internal, key: password}}
+            - {name: JS_USER, value: "admin"}
+            - name: JS_PASSWORD
+              valueFrom: {secretKeyRef: {name: media-login, key: password}}
+          ports:
+            - containerPort: 3000
+          startupProbe:
+            tcpSocket: {port: 3000}
+            periodSeconds: 5
+            failureThreshold: 90
+          readinessProbe:
+            tcpSocket: {port: 3000}
+            timeoutSeconds: 5
+          resources:
+            requests: {cpu: 50m, memory: 256Mi}
+          volumeMounts:
+            - {name: config, mountPath: /app/backend/backup-data}
+      volumes:
+        - name: config
+          persistentVolumeClaim: {claimName: jellystat}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: jellystat
+spec:
+  selector: {app: jellystat}
+  ports:
+    - port: 3000

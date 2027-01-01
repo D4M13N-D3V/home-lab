@@ -1,0 +1,42 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: decluttarr
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: decluttarr}
+  template:
+    metadata:
+      labels: {app: decluttarr}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      initContainers:
+        - name: settings
+          image: python:3.14.11-alpine3.25
+          command: [python3, /scripts/seed.py, decluttarr]
+          env:
+            - name: API_KEY
+              valueFrom: {secretKeyRef: {name: media-api-key, key: password}}
+            - name: PASSWORD
+              valueFrom: {secretKeyRef: {name: media-login, key: password}}
+          securityContext: {runAsUser: 1000, runAsGroup: 1000}
+          volumeMounts:
+            - {name: settings, mountPath: /config}
+            - {name: scripts, mountPath: /scripts}
+      containers:
+        - name: decluttarr
+          image: ghcr.io/manimatter/decluttarr:v2.2.0
+          env:
+            - {name: TZ, value: "Etc/UTC"}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+          volumeMounts:
+            - {name: settings, mountPath: /app/config}
+      volumes:
+        - name: settings
+          emptyDir: {}
+        - name: scripts
+          configMap: {name: media-scripts}

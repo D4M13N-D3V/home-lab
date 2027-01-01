@@ -31,6 +31,41 @@ spec:
   dataFrom:
     - sourceRef:
         generatorRef: {apiVersion: generators.external-secrets.io/v1alpha1, kind: Password, name: media}
+# Used between the apps, never by people.
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: media-internal
+spec:
+  refreshPolicy: CreatedOnce
+  target: {name: media-internal}
+  dataFrom:
+    - sourceRef:
+        generatorRef: {apiVersion: generators.external-secrets.io/v1alpha1, kind: Password, name: media}
+---
+# Homarr needs exactly 64 digits or letters from a to f.
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: Password
+metadata:
+  name: homarr
+spec:
+  length: 64
+  digits: 64
+  symbols: 0
+  noUpper: true
+  allowRepeat: true
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: homarr-key
+spec:
+  refreshPolicy: CreatedOnce
+  target: {name: homarr-key}
+  dataFrom:
+    - sourceRef:
+        generatorRef: {apiVersion: generators.external-secrets.io/v1alpha1, kind: Password, name: homarr}
 ---
 # The Proton VPN key comes from Infisical. qBittorrent waits until it's there.
 apiVersion: external-secrets.io/v1

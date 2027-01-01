@@ -1,0 +1,55 @@
+# Deletes old media when the disk fills up. It's in dry-run mode: see seed.py.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: janitorr
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: janitorr}
+  template:
+    metadata:
+      labels: {app: janitorr}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, fsGroupChangePolicy: OnRootMismatch}
+      initContainers:
+        - name: settings
+          image: python:3.14.11-alpine3.25
+          command: [python3, /scripts/seed.py, janitorr]
+          env:
+            - name: API_KEY
+              valueFrom: {secretKeyRef: {name: media-api-key, key: password}}
+            - name: PASSWORD
+              valueFrom: {secretKeyRef: {name: media-login, key: password}}
+            - {name: PYTHONPATH, value: "/connect"}
+            - {name: DOMAIN, value: "home.d4m13n.dev"}
+            - name: INTERNAL_KEY
+              valueFrom: {secretKeyRef: {name: media-internal, key: password}}
+          securityContext: {runAsUser: 1000, runAsGroup: 1000}
+          volumeMounts:
+            - {name: settings, mountPath: /config}
+            - {name: scripts, mountPath: /scripts}
+            - {name: connect, mountPath: /connect}
+      containers:
+        - name: janitorr
+          image: ghcr.io/schaka/janitorr:jvm-v2.2.2
+          resources:
+            requests: {cpu: 50m, memory: 512Mi}
+          volumeMounts:
+            - {name: settings, mountPath: /workspace/application.yml, subPath: application.yml}
+            - {name: logs, mountPath: /logs}
+            - {name: media, mountPath: /media}
+      volumes:
+        - name: media
+          nfs: {server: 192.168.1.7, path: /}
+        - name: settings
+          emptyDir: {}
+        - name: logs
+          emptyDir: {}
+        - name: scripts
+          configMap: {name: media-scripts}
+        - name: connect
+          configMap: {name: media-connect}

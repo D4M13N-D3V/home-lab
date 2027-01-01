@@ -9,8 +9,25 @@ resources:
   - radarr.yaml
   - sonarr.yaml
   - qbittorrent.yaml
+  - lidarr.yaml
+  - readarr.yaml
+  - kapowarr.yaml
+  - autobrr.yaml
+  - tdarr.yaml
+  - cross-seed.yaml
+  - wizarr.yaml
+  - unpackerr.yaml
+  - decluttarr.yaml
+  - dispatcharr.yaml
+  - homarr.yaml
+  - profilarr.yaml
+  - janitorr.yaml
+  - jellystat.yaml
+  - dozzle.yaml
   - connect.yaml
   - ingress.yaml
 configMapGenerator:
   - name: media-scripts
-    files: [seed.py, connect.py]
+    files: [seed.py]
+  - name: media-connect
+    files: [connect.py]

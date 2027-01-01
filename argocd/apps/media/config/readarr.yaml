@@ -1,0 +1,67 @@
+# Readarr was discontinued. This is Bookshelf, the version of it that's still updated.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: readarr
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests: {storage: 2Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: readarr
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: readarr}
+  template:
+    metadata:
+      labels: {app: readarr}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      containers:
+        - name: readarr
+          image: ghcr.io/pennydreadful/bookshelf:softcover-v0.4.21.182
+          env:
+            - {name: PUID, value: "1000"}
+            - {name: PGID, value: "1000"}
+            - {name: TZ, value: "Etc/UTC"}
+            - {name: READARR__AUTH__METHOD, value: "Forms"}
+            - {name: READARR__AUTH__REQUIRED, value: "Enabled"}
+            - name: READARR__AUTH__APIKEY
+              valueFrom: {secretKeyRef: {name: media-api-key, key: password}}
+          ports:
+            - containerPort: 8787
+          startupProbe:
+            httpGet: {path: /ping, port: 8787}
+            periodSeconds: 5
+            failureThreshold: 90
+          readinessProbe:
+            httpGet: {path: /ping, port: 8787}
+            timeoutSeconds: 5
+          resources:
+            requests: {cpu: 50m, memory: 256Mi}
+          volumeMounts:
+            - {name: config, mountPath: /config}
+            - {name: media, mountPath: /media}
+      volumes:
+        - name: config
+          persistentVolumeClaim: {claimName: readarr}
+        - name: media
+          nfs: {server: 192.168.1.7, path: /}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: readarr
+spec:
+  selector: {app: readarr}
+  ports:
+    - port: 8787

@@ -37,6 +37,9 @@
     - media/downloads
     - media/movies
     - media/tv
+    - media/music
+    - media/books
+    - media/comics
 
 - name: Look up the user's number
   ansible.builtin.getent:

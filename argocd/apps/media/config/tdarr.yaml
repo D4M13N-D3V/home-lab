@@ -1,0 +1,78 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: tdarr
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests: {storage: 50Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tdarr
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: tdarr}
+  template:
+    metadata:
+      labels: {app: tdarr}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      containers:
+        - name: tdarr
+          image: ghcr.io/haveagitgat/tdarr:3.14.00
+          env:
+            - {name: PUID, value: "1000"}
+            - {name: PGID, value: "1000"}
+            - {name: TZ, value: "Etc/UTC"}
+            - {name: UMASK_SET, value: "002"}
+            - {name: serverIP, value: "0.0.0.0"}
+            - {name: serverPort, value: "8266"}
+            - {name: webUIPort, value: "8265"}
+            - {name: internalNode, value: "true"}
+            - {name: inContainer, value: "true"}
+            - {name: nodeName, value: "kubernetes"}
+            - {name: ffmpegVersion, value: "7"}
+            - {name: auth, value: "true"}
+            - name: authSecretKey
+              valueFrom: {secretKeyRef: {name: media-internal, key: password}}
+          ports:
+            - containerPort: 8265
+          startupProbe:
+            tcpSocket: {port: 8265}
+            periodSeconds: 5
+            failureThreshold: 90
+          readinessProbe:
+            tcpSocket: {port: 8265}
+            timeoutSeconds: 5
+          resources:
+            requests: {cpu: 50m, memory: 1Gi}
+            # Converting video uses all the processor it can get, so leave some for the rest.
+            limits: {cpu: "4", memory: 6Gi}
+          volumeMounts:
+            - {name: config, mountPath: /app/server, subPath: server}
+            - {name: config, mountPath: /app/configs, subPath: configs}
+            - {name: config, mountPath: /app/logs, subPath: logs}
+            - {name: config, mountPath: /temp, subPath: temp}
+            - {name: media, mountPath: /media}
+      volumes:
+        - name: config
+          persistentVolumeClaim: {claimName: tdarr}
+        - name: media
+          nfs: {server: 192.168.1.7, path: /}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tdarr
+spec:
+  selector: {app: tdarr}
+  ports:
+    - port: 8265

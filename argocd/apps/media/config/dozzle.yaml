@@ -1,0 +1,100 @@
+# Dozzle may read this namespace's pods and logs, and the list of workers.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: dozzle
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: dozzle
+rules:
+  - {apiGroups: [""], resources: [pods, pods/log], verbs: [get, list, watch]}
+  - {apiGroups: [apps], resources: [deployments, replicasets], verbs: [get]}
+  - {apiGroups: [batch], resources: [jobs, cronjobs], verbs: [get]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: dozzle
+subjects:
+  - {kind: ServiceAccount, name: dozzle}
+roleRef: {kind: Role, name: dozzle, apiGroup: rbac.authorization.k8s.io}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: dozzle-nodes
+rules:
+  - {apiGroups: [""], resources: [nodes], verbs: [get, list, watch]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: dozzle-nodes
+subjects:
+  - {kind: ServiceAccount, name: dozzle, namespace: media}
+roleRef: {kind: ClusterRole, name: dozzle-nodes, apiGroup: rbac.authorization.k8s.io}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dozzle
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: dozzle}
+  template:
+    metadata:
+      labels: {app: dozzle}
+    spec:
+      serviceAccountName: dozzle
+      enableServiceLinks: false
+      initContainers:
+        - name: settings
+          image: httpd:2.4.72-alpine3.25
+          command: [sh, -c]
+          args:
+            - |
+              hash=$(printf '%s' "$PASSWORD" | htpasswd -niB admin | cut -d: -f2)
+              printf 'users:\n  admin:\n    name: admin\n    password: %s\n' "$hash" > /data/users.yml
+          env:
+            - name: PASSWORD
+              valueFrom: {secretKeyRef: {name: media-login, key: password}}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+      containers:
+        - name: dozzle
+          image: amir20/dozzle:v11.6.7
+          env:
+            - {name: DOZZLE_MODE, value: "k8s"}
+            - name: DOZZLE_NAMESPACE
+              valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
+            - {name: DOZZLE_AUTH_PROVIDER, value: "simple"}
+            - {name: DOZZLE_NO_ANALYTICS, value: "true"}
+          ports:
+            - containerPort: 8080
+          startupProbe:
+            tcpSocket: {port: 8080}
+            periodSeconds: 5
+            failureThreshold: 90
+          readinessProbe:
+            tcpSocket: {port: 8080}
+            timeoutSeconds: 5
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dozzle
+spec:
+  selector: {app: dozzle}
+  ports:
+    - port: 8080

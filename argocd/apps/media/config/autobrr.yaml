@@ -1,0 +1,59 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: autobrr
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests: {storage: 1Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: autobrr
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: autobrr}
+  template:
+    metadata:
+      labels: {app: autobrr}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, fsGroupChangePolicy: OnRootMismatch}
+      containers:
+        - name: autobrr
+          image: ghcr.io/autobrr/autobrr:v1.94.0
+          env:
+            - {name: AUTOBRR__HOST, value: "0.0.0.0"}
+            - {name: TZ, value: "Etc/UTC"}
+          ports:
+            - containerPort: 7474
+          startupProbe:
+            httpGet: {path: /api/healthz/liveness, port: 7474}
+            periodSeconds: 5
+            failureThreshold: 90
+          readinessProbe:
+            httpGet: {path: /api/healthz/liveness, port: 7474}
+            timeoutSeconds: 5
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+          volumeMounts:
+            - {name: config, mountPath: /config}
+      volumes:
+        - name: config
+          persistentVolumeClaim: {claimName: autobrr}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: autobrr
+spec:
+  selector: {app: autobrr}
+  ports:
+    - port: 7474
