@@ -1,0 +1,55 @@
+# Longhorn's web page can delete every volume and has no login, so Traefik asks for one.
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: Password
+metadata:
+  name: longhorn-ui
+spec:
+  length: 32
+  digits: 8
+  symbols: 0
+  noUpper: false
+  allowRepeat: true
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: longhorn-ui
+spec:
+  refreshPolicy: CreatedOnce
+  target:
+    name: longhorn-ui
+    template:
+      type: kubernetes.io/basic-auth
+      data:
+        username: admin
+        password: "{{ .password }}"
+  dataFrom:
+    - sourceRef:
+        generatorRef: {apiVersion: generators.external-secrets.io/v1alpha1, kind: Password, name: longhorn-ui}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: longhorn-login
+spec:
+  basicAuth:
+    secret: longhorn-ui
+    removeHeader: true
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: longhorn
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.middlewares: longhorn-system-longhorn-login@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: longhorn.home.d4m13n.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: longhorn-frontend, port: {number: 80}}
