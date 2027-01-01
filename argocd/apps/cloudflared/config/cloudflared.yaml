@@ -7,6 +7,7 @@
 #   ntfy.d4m13n.dev      ->  https://ntfy.home.d4m13n.dev
 #   thelounge.d4m13n.dev ->  http://thelounge.thelounge:9000
 #   wizarr.d4m13n.dev    ->  http://wizarr.media:5690
+#   lidify.d4m13n.dev    ->  http://lidify-gate.media:8080  (never lidify itself: the gate asks for the login)
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:

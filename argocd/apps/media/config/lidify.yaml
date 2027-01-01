@@ -97,33 +97,39 @@ spec:
   ports:
     - port: 3030
 ---
-# Lidify lets anyone create an account, and shows its job list without a login.
-# Traefik refuses both. An admin can still add people in Lidify's settings.
-apiVersion: traefik.io/v1alpha1
-kind: Middleware
+# Everyone reaches Lidify through this. The rules are in lidify-gate.conf.
+apiVersion: apps/v1
+kind: Deployment
 metadata:
-  name: refuse
+  name: lidify-gate
 spec:
-  ipAllowList:
-    sourceRange: [127.0.0.1/32]
+  selector:
+    matchLabels: {app: lidify-gate}
+  template:
+    metadata:
+      labels: {app: lidify-gate}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: gate
+          image: nginxinc/nginx-unprivileged:1.31.7-alpine
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            tcpSocket: {port: 8080}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+          volumeMounts:
+            - {name: rules, mountPath: /etc/nginx/conf.d}
+      volumes:
+        - name: rules
+          configMap: {name: lidify-gate}
 ---
-apiVersion: networking.k8s.io/v1
-kind: Ingress
+apiVersion: v1
+kind: Service
 metadata:
-  name: lidify-refused
-  annotations:
-    traefik.ingress.kubernetes.io/router.entrypoints: websecure
-    traefik.ingress.kubernetes.io/router.middlewares: media-refuse@kubernetescrd
+  name: lidify-gate
 spec:
-  ingressClassName: traefik
-  rules:
-    - host: lidify.home.d4m13n.dev
-      http:
-        paths:
-          - path: /api/onboarding/register
-            pathType: Prefix
-            backend: &backend
-              service: {name: lidify, port: {number: 3030}}
-          - path: /api/admin/queues
-            pathType: Prefix
-            backend: *backend
+  selector: {app: lidify-gate}
+  ports:
+    - port: 8080

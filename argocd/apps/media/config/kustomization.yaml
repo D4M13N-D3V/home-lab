@@ -35,3 +35,5 @@ configMapGenerator:
     files: [connect.py]
   - name: homarr-cluster
     files: [kubeconfig=homarr-cluster.yaml, default.conf=homarr-proxy.conf]
+  - name: lidify-gate
+    files: [default.conf=lidify-gate.conf]

@@ -139,4 +139,4 @@ spec:
           - path: /
             pathType: Prefix
             backend:
-              service: {name: lidify, port: {number: 3030}}
+              service: {name: lidify-gate, port: {number: 8080}}
