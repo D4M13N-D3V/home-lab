@@ -92,8 +92,12 @@ def artist_search(ask):
 def artist_info(ask):
     artist = one(ask["artist"])
     bio = artist.get("overview") or ""
+    try:
+        similar = similar_artists({"mbid": artist["foreignArtistId"], "limit": 10})["similarartists"]
+    except Exception:
+        similar = {"artist": []}
     return {"artist": {**describe(artist), "bio": {"summary": bio, "content": bio},
-                       "stats": {"listeners": str(artist["listeners"])},
+                       "stats": {"listeners": str(artist["listeners"])}, "similar": similar,
                        "tags": {"tag": [{"name": genre.lower()} for genre in artist.get("genres") or []]}}}
 
 
