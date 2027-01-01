@@ -19,6 +19,7 @@ resources:
   - unpackerr.yaml
   - decluttarr.yaml
   - dispatcharr.yaml
+  - homarr.yaml
   - profilarr.yaml
   - janitorr.yaml
   - jellystat.yaml
@@ -30,3 +31,5 @@ configMapGenerator:
     files: [seed.py]
   - name: media-connect
     files: [connect.py]
+  - name: homarr-cluster
+    files: [kubeconfig=homarr-cluster.yaml, default.conf=homarr-proxy.conf]

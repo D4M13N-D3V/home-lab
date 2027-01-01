@@ -1,0 +1,100 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: homarr
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests: {storage: 2Gi}
+---
+# Homarr may look at the cluster but not change it, and it can't read secrets.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: homarr
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: homarr
+rules:
+  - apiGroups: [""]
+    resources: [nodes, namespaces, pods, services, configmaps, persistentvolumeclaims]
+    verbs: [get, list]
+  - {apiGroups: [networking.k8s.io], resources: [ingresses], verbs: [get, list]}
+  - {apiGroups: [apps], resources: [replicasets], verbs: [get]}
+  - {apiGroups: [metrics.k8s.io], resources: [nodes], verbs: [get, list]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: homarr
+subjects:
+  - {kind: ServiceAccount, name: homarr, namespace: media}
+roleRef: {kind: ClusterRole, name: homarr, apiGroup: rbac.authorization.k8s.io}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: homarr
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: homarr}
+  template:
+    metadata:
+      labels: {app: homarr}
+    spec:
+      serviceAccountName: homarr
+      enableServiceLinks: false
+      containers:
+        - name: homarr
+          image: ghcr.io/homarr-labs/homarr:v2.17.1
+          env:
+            - {name: PUID, value: "1000"}
+            - {name: PGID, value: "1000"}
+            - {name: TZ, value: "Etc/UTC"}
+            - name: SECRET_ENCRYPTION_KEY
+              valueFrom: {secretKeyRef: {name: homarr-key, key: password}}
+            - {name: ENABLE_KUBERNETES, value: "true"}
+            - {name: KUBECONFIG, value: /cluster/kubeconfig}
+          ports:
+            - containerPort: 7575
+          startupProbe:
+            tcpSocket: {port: 7575}
+            periodSeconds: 5
+            failureThreshold: 90
+          readinessProbe:
+            tcpSocket: {port: 7575}
+            timeoutSeconds: 5
+          resources:
+            requests: {cpu: 50m, memory: 512Mi}
+          volumeMounts:
+            - {name: config, mountPath: /appdata}
+            - {name: cluster, mountPath: /cluster}
+        # Homarr's overview page breaks if it can't list secrets. This sits between
+        # Homarr and the cluster, and answers that one question with an empty list.
+        - name: no-secrets
+          image: nginxinc/nginx-unprivileged:1.31.7-alpine
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+          volumeMounts:
+            - {name: cluster, mountPath: /etc/nginx/conf.d}
+      volumes:
+        - name: cluster
+          configMap: {name: homarr-cluster}
+        - name: config
+          persistentVolumeClaim: {claimName: homarr}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: homarr
+spec:
+  selector: {app: homarr}
+  ports:
+    - port: 7575

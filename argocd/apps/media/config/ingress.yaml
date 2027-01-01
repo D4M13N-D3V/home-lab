@@ -126,3 +126,10 @@ spec:
             pathType: Prefix
             backend:
               service: {name: profilarr, port: {number: 6868}}
+    - host: homarr.home.d4m13n.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: homarr, port: {number: 7575}}

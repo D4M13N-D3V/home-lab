@@ -1,0 +1,13 @@
+# How Homarr reaches the cluster: through the small proxy in its own pod.
+apiVersion: v1
+kind: Config
+current-context: homelab
+clusters:
+  - name: homelab
+    cluster: {server: "http://127.0.0.1:8001"}
+users:
+  - name: homarr
+    user: {tokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token}
+contexts:
+  - name: homelab
+    context: {cluster: homelab, user: homarr}
