@@ -1,0 +1,49 @@
+---
+# Homarr's dashboard shows how Proxmox is doing. This login can look but not change anything.
+- name: Create a read-only Proxmox login for Homarr
+  hosts: node1
+  gather_facts: false
+  vars:
+    homarr_user: homarr@pve
+    homarr_token: dashboard
+  tasks:
+    - name: Look up what already exists
+      ansible.builtin.command: "pveum {{ item }} list --output-format json"
+      loop: [user, acl]
+      register: existing
+      changed_when: false
+      check_mode: false
+
+    - name: Create the user
+      ansible.builtin.command:
+        argv: [pveum, user, add, "{{ homarr_user }}", --comment, Homarr dashboard]
+      when: homarr_user not in (existing.results[0].stdout | from_json | map(attribute='userid'))
+
+    - name: Look up the user's tokens
+      ansible.builtin.command: "pveum user token list {{ homarr_user }} --output-format json"
+      register: tokens
+      changed_when: false
+
+    # Proxmox shows a token's secret only once, so it goes straight into the Keychain.
+    - name: Create the token and save it in the Mac's Keychain
+      when: homarr_token not in (tokens.stdout | from_json | map(attribute='tokenid'))
+      block:
+        - name: Create the token
+          ansible.builtin.command:
+            argv: [pveum, user, token, add, "{{ homarr_user }}", "{{ homarr_token }}", --privsep, "1", --output-format, json]
+          register: new_token
+          no_log: true
+
+        - name: Save the token
+          ansible.builtin.command:
+            argv: [security, add-generic-password, -U, -s, homelab-homarr, -a, proxmox, -w, "{{ (new_token.stdout | from_json).value }}"]
+          delegate_to: localhost
+          no_log: true
+
+    - name: Let the user and the token look at everything
+      ansible.builtin.command:
+        argv: [pveum, acl, modify, /, "--{{ item.kind }}", "{{ item.name }}", --roles, PVEAuditor]
+      loop:
+        - {kind: users, name: "{{ homarr_user }}"}
+        - {kind: tokens, name: "{{ homarr_user }}!{{ homarr_token }}"}
+      when: item.name not in (existing.results[1].stdout | from_json | map(attribute='ugid'))
