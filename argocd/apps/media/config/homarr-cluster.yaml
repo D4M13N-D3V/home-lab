@@ -4,7 +4,11 @@ kind: Config
 current-context: homelab
 clusters:
   - name: homelab
-    cluster: {server: "http://127.0.0.1:8001"}
+    cluster:
+      server: http://127.0.0.1:8001
+      # The library insists on this for plain HTTP. This hop stays inside the pod, and
+      # the proxy checks the cluster's certificate.
+      insecure-skip-tls-verify: true
 users:
   - name: homarr
     user:
