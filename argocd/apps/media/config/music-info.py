@@ -2,7 +2,7 @@
 
 Lidify asks Last.fm for artist searches, bios and similar artists, and Last.fm now charges for
 that. This speaks just enough of Last.fm's language, and gets the answers from our own Lidarr
-(search, bios, genres, pictures) and from ListenBrainz (similar artists, popularity).
+(search, bios, genres, pictures), ListenBrainz (similar artists, popularity) and Wikipedia (bios).
 What neither has gets the same "not found" that Last.fm would give.
 """
 import json
@@ -89,9 +89,23 @@ def artist_search(ask):
     return {"results": {"artistmatches": {"artist": [describe(a) for a in search(ask["artist"])[:ask["limit"]]]}}}
 
 
+def wikipedia(mbid):
+    """Lidarr has no bio for some well-known artists. Wikipedia usually does."""
+    try:
+        query = ('SELECT ?page WHERE { ?artist wdt:P434 "%s". ?page schema:about ?artist; '
+                 'schema:isPartOf <https://en.wikipedia.org/> } LIMIT 1' % mbid)
+        rows = fetch("https://query.wikidata.org/sparql?format=json&query=" + urllib.parse.quote(query))
+        title = rows["results"]["bindings"][0]["page"]["value"].rsplit("/wiki/", 1)[1]
+        return fetch("https://en.wikipedia.org/api/rest_v1/page/summary/"
+                     + urllib.parse.quote(urllib.parse.unquote(title), safe="")).get("extract") or ""
+    except Exception as error:
+        print("no bio:", type(error).__name__, flush=True)
+        return ""
+
+
 def artist_info(ask):
     artist = one(ask["artist"])
-    bio = artist.get("overview") or ""
+    bio = artist.get("overview") or wikipedia(artist["foreignArtistId"])
     try:
         similar = similar_artists({"mbid": artist["foreignArtistId"], "limit": 10})["similarartists"]
     except Exception:
