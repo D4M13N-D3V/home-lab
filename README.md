@@ -53,7 +53,7 @@ flowchart LR
 | DNS and ad blocking | [Pi-hole](https://pi-hole.net/), kept in step by [nebula-sync](https://github.com/lovelaze/nebula-sync) | Three VMs, one on each server |
 | DNS records | [ExternalDNS](https://kubernetes-sigs.github.io/external-dns/) | Kubernetes |
 | Secrets | [Infisical](https://infisical.com/), delivered by [External Secrets](https://external-secrets.io/) | A container, and Kubernetes |
-| Remote access | [Tailscale](https://tailscale.com/) | The servers and the Pi-holes |
+| Remote access | [Tailscale](https://tailscale.com/) | Every machine except the Talos VMs |
 
 Nothing is open to the internet. The web pages live under `home.d4m13n.dev`, and
 those names only resolve on my own network.

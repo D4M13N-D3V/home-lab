@@ -66,4 +66,9 @@ resource "proxmox_virtual_environment_container" "monitor" {
       keys = [trimspace(file(pathexpand("~/.ssh/homelab_proxmox.pub")))]
     }
   }
+
+  # Ansible adds Tailscale's network device, because only root can.
+  lifecycle {
+    ignore_changes = [device_passthrough]
+  }
 }

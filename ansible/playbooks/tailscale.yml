@@ -1,7 +1,36 @@
 ---
-- name: Put the servers and Pi-holes on Tailscale
-  hosts: proxmox:pihole
+# Proxmox only lets root hand a device to a container, so this is done here and
+# not by Terraform's limited login.
+- name: Let every container use Tailscale's network device
+  hosts: proxmox
+  serial: 1
+  tasks:
+    - name: List the containers on this server
+      ansible.builtin.shell: pct list | awk 'NR > 1 { print $1 }'
+      register: containers
+      changed_when: false
+
+    - name: Add the device and restart the container if it's missing
+      ansible.builtin.shell: |
+        set -e
+        if pct config {{ item }} | grep -q '/dev/net/tun'; then exit 0; fi
+        pct set {{ item }} --dev0 /dev/net/tun
+        if pct status {{ item }} | grep -q running; then pct reboot {{ item }}; fi
+        echo added
+      register: device
+      changed_when: "'added' in device.stdout"
+      loop: "{{ containers.stdout_lines }}"
+
+# Talos isn't here because it has no package manager or SSH.
+- name: Put every machine except Talos on Tailscale
+  hosts: proxmox:pihole:infisical:monitor:files:media
   become: true
   serial: 1
+  gather_facts: false
+  pre_tasks:
+    - name: Wait until the machine answers
+      ansible.builtin.wait_for_connection:
+        timeout: 120
+
   roles:
     - tailscale
