@@ -27,7 +27,7 @@ metadata:
 spec:
   ingressClassName: traefik
   rules:
-    - host: pihole1.home.d4m13n.dev
+    - host: pihole.home.d4m13n.dev
       http:
         paths:
           - path: /
