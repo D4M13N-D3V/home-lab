@@ -59,6 +59,9 @@ spec:
             # Read-only: Lidarr adds and removes the music, Lidify only plays it.
             - {name: media, mountPath: /music, subPath: music, readOnly: true}
             - {name: overrides, mountPath: /etc/supervisor/conf.d/zz-overrides.conf, subPath: zz-overrides.conf}
+            - name: overrides
+              mountPath: /app/backend/prisma/migrations/20260111000000_homelab_quality_profile/migration.sql
+              subPath: quality-profile.sql
       volumes:
         - name: data
           persistentVolumeClaim: {claimName: lidify}
@@ -81,6 +84,9 @@ data:
     # The database's password is the same in every copy of Lidify, so keep it inside this pod.
     [program:postgres]
     command=/usr/lib/postgresql/16/bin/postgres -D /data/postgres -c listen_addresses=localhost
+  # Lidify's own database setup forgets this column, and can't save its settings without it.
+  quality-profile.sql: |
+    ALTER TABLE "SystemSettings" ADD COLUMN IF NOT EXISTS "lidarrQualityProfileId" INTEGER;
 ---
 apiVersion: v1
 kind: Service

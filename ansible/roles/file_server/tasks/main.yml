@@ -41,6 +41,16 @@
     - media/books
     - media/comics
 
+# Jellyfin skips an empty library, and then ignores the message about its first download.
+- name: Keep the library folders from being empty
+  ansible.builtin.copy:
+    dest: "{{ file_server_path }}/media/{{ item }}/.keep"
+    content: "Jellyfin ignores this folder when it's empty, so leave this file here.\n"
+    owner: "{{ file_server_user }}"
+    group: "{{ file_server_user }}"
+    mode: "0664"
+  loop: [movies, tv, music, books, comics]
+
 - name: Look up the user's number
   ansible.builtin.getent:
     database: passwd
