@@ -1,0 +1,42 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: external-dns
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://kubernetes-sigs.github.io/external-dns
+      chart: external-dns
+      targetRevision: 1.24.0
+      helm:
+        valuesObject:
+          provider:
+            name: pihole
+          sources:
+            - ingress
+          domainFilters:
+            - home.d4m13n.dev
+          policy: sync
+          registry: noop
+          extraArgs:
+            - --pihole-server=https://192.168.1.2
+            - --pihole-tls-skip-verify
+          env:
+            - name: EXTERNAL_DNS_PIHOLE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: pihole-password
+                  key: password
+    - repoURL: https://github.com/D4M13N-D3V/home-lab.git
+      targetRevision: main
+      path: argocd/apps/external-dns/config
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: external-dns
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

@@ -34,6 +34,9 @@ spec:
           default:
             defaultCertificate:
               secretName: home-tls
+        providers:
+          kubernetesIngress:
+            allowExternalNameServices: true
   destination:
     server: https://kubernetes.default.svc
     namespace: traefik

@@ -27,7 +27,7 @@ resource "helm_release" "argocd" {
   timeout          = 600
   values = [yamlencode({
     global = {
-      domain = "argocd.home.arpa"
+      domain = "argocd.home.d4m13n.dev"
     }
     configs = {
       params = {

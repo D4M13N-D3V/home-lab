@@ -1,0 +1,58 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: infisical-ca
+data:
+  ca.crt: |
+    -----BEGIN CERTIFICATE-----
+    MIIBozCCAUmgAwIBAgIQF/vmPWMIFXWeppwSq2RLKjAKBggqhkjOPQQDAjAwMS4w
+    LAYDVQQDEyVDYWRkeSBMb2NhbCBBdXRob3JpdHkgLSAyMDI3IEVDQyBSb290MB4X
+    DTI3MDEwMTAwNTQzOVoXDTM2MTEwOTAwNTQzOVowMDEuMCwGA1UEAxMlQ2FkZHkg
+    TG9jYWwgQXV0aG9yaXR5IC0gMjAyNyBFQ0MgUm9vdDBZMBMGByqGSM49AgEGCCqG
+    SM49AwEHA0IABLDtUd2quXS46LsY9i2aomOAaIqC+pcEEDZ2BKHCYFc6w11v31JV
+    A5/NHp0v/jdcyb2cNDjoFL6QR3Z4xTOKe8qjRTBDMA4GA1UdDwEB/wQEAwIBBjAS
+    BgNVHRMBAf8ECDAGAQH/AgEBMB0GA1UdDgQWBBQOZG3/ECmjSemTKcmQijOTzbtY
+    vTAKBggqhkjOPQQDAgNIADBFAiEAxvgHNQVbBwoUMfKQcIuw/2EjthYQpZaeOL+m
+    pS1dB0sCIFk9MtAFEoSK33axYRc2+irNa1oxB6YHtfhL74U7iKED
+    -----END CERTIFICATE-----
+---
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: infisical
+spec:
+  rootCAs:
+    - configMap: infisical-ca
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: infisical
+  annotations:
+    traefik.ingress.kubernetes.io/service.serversscheme: https
+    traefik.ingress.kubernetes.io/service.serverstransport: infisical-infisical@kubernetescrd
+spec:
+  type: ExternalName
+  externalName: 192.168.1.5
+  ports:
+    - port: 443
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: infisical
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: infisical.home.d4m13n.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: infisical
+                port:
+                  number: 443
