@@ -1,0 +1,48 @@
+---
+- name: Download ntfy
+  ansible.builtin.get_url:
+    url: "https://github.com/binwiederhier/ntfy/releases/download/v{{ ntfy_version }}/ntfy_{{ ntfy_version }}_linux_amd64.deb"
+    dest: "/root/ntfy-{{ ntfy_version }}.deb"
+    checksum: "sha256:{{ ntfy_sha256 }}"
+    mode: "0644"
+
+- name: Install ntfy
+  ansible.builtin.apt:
+    deb: "/root/ntfy-{{ ntfy_version }}.deb"
+  notify: Restart ntfy
+
+- name: Write ntfy's settings
+  ansible.builtin.template:
+    src: ntfy.yml.j2
+    dest: /etc/ntfy/server.yml
+    mode: "0644"
+  notify: Restart ntfy
+
+- name: Start ntfy
+  ansible.builtin.systemd_service:
+    name: ntfy
+    state: started
+    enabled: true
+
+- name: Apply changes before adding users
+  ansible.builtin.meta: flush_handlers
+
+- name: Create the ntfy users
+  ansible.builtin.command:
+    argv: [runuser, -u, ntfy, --, ntfy, user, add, --ignore-exists, "--role={{ item.role }}", "{{ item.name }}"]
+  environment:
+    NTFY_PASSWORD: "{{ item.password }}"
+  loop:
+    - { name: admin, role: admin, password: "{{ ntfy_admin_password }}" }
+    - { name: alerts, role: user, password: "{{ ntfy_alerts_password }}" }
+  register: ntfy_user
+  until: ntfy_user.rc == 0
+  retries: 5
+  delay: 2
+  changed_when: false
+  no_log: true
+
+- name: Let the alerts user send, but not read
+  ansible.builtin.command:
+    argv: [runuser, -u, ntfy, --, ntfy, access, alerts, "{{ monitor_topic }}", write-only]
+  changed_when: false

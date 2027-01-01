@@ -1,0 +1,19 @@
+---
+- name: Look up the servers' names
+  hosts: proxmox
+  tasks: []
+
+- name: Set up ntfy, Beszel and Uptime Kuma
+  hosts: monitor
+  vars:
+    ntfy_admin_password: "{{ lookup('ansible.builtin.pipe', 'security find-generic-password -s homelab-monitor -a ntfy-admin -w') }}"
+    ntfy_alerts_password: "{{ lookup('ansible.builtin.pipe', 'security find-generic-password -s homelab-monitor -a ntfy-alerts -w') }}"
+    beszel_password: "{{ lookup('ansible.builtin.pipe', 'security find-generic-password -s homelab-monitor -a beszel -w') }}"
+    cloudflare_token: "{{ lookup('ansible.builtin.pipe', 'security find-generic-password -s homelab-cloudflare -a cert-manager -w') }}"
+  roles:
+    - monitor
+
+- name: Install the Beszel agent on the servers
+  hosts: proxmox
+  roles:
+    - beszel_agent

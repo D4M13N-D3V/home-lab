@@ -1,0 +1,67 @@
+---
+- name: Create a read-only Proxmox user for Beszel
+  ansible.builtin.shell:
+    cmd: |
+      set -e
+      umask 077
+      pveum user add beszel@pve --comment "Beszel monitoring"
+      pveum acl modify / --users beszel@pve --roles PVEAuditor
+      pveum user token add beszel@pve monitor --privsep 1 --output-format json > /etc/pve/priv/beszel.tmp
+      pveum acl modify / --tokens 'beszel@pve!monitor' --roles PVEAuditor
+      mv /etc/pve/priv/beszel.tmp /etc/pve/priv/beszel.json
+    creates: /etc/pve/priv/beszel.json
+  run_once: true
+
+- name: Read the user's token
+  ansible.builtin.slurp:
+    src: /etc/pve/priv/beszel.json
+  register: beszel_token
+  no_log: true
+
+- name: Read Beszel's public key
+  ansible.builtin.command: ssh-keygen -y -f /var/lib/beszel/beszel_data/id_ed25519
+  register: beszel_key
+  delegate_to: "{{ groups['monitor'][0] }}"
+  run_once: true
+  changed_when: false
+
+- name: Write the agent's settings
+  ansible.builtin.copy:
+    dest: /etc/beszel-agent.conf
+    content: |
+      KEY="{{ beszel_key.stdout }}"
+      PROXMOX_TOKEN="beszel@pve!monitor={{ (beszel_token.content | b64decode | from_json).value }}"
+    mode: "0600"
+  no_log: true
+  notify: Restart the Beszel agent
+
+- name: Create the folder for extra service settings
+  ansible.builtin.file:
+    path: /etc/systemd/system/beszel-agent.service.d
+    state: directory
+    mode: "0755"
+
+- name: Let the agent read disk health
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/beszel-agent.service.d/disks.conf
+    content: |
+      [Service]
+      AmbientCapabilities=CAP_SYS_RAWIO CAP_SYS_ADMIN CAP_DAC_OVERRIDE
+    mode: "0644"
+  notify: Restart the Beszel agent
+
+- name: Download the agent
+  ansible.builtin.get_url:
+    url: "https://github.com/henrygd/beszel/releases/download/v{{ beszel_agent_version }}/beszel-agent_{{ beszel_agent_version }}_linux_amd64.deb"
+    dest: "/root/beszel-agent-{{ beszel_agent_version }}.deb"
+    checksum: "sha256:{{ beszel_agent_sha256 }}"
+    mode: "0644"
+
+- name: Install the disk health tools
+  ansible.builtin.apt:
+    name: smartmontools
+
+- name: Install the agent
+  ansible.builtin.apt:
+    deb: "/root/beszel-agent-{{ beszel_agent_version }}.deb"
+  notify: Restart the Beszel agent

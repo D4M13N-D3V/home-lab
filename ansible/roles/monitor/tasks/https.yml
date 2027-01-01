@@ -1,0 +1,49 @@
+---
+- name: Save the Cloudflare token for certificate renewals
+  ansible.builtin.copy:
+    dest: /etc/letsencrypt/cloudflare.ini
+    content: |
+      dns_cloudflare_api_token = {{ cloudflare_token }}
+    mode: "0600"
+  no_log: true
+
+- name: Create the folder for renewal scripts
+  ansible.builtin.file:
+    path: /etc/letsencrypt/renewal-hooks/deploy
+    state: directory
+    mode: "0755"
+
+- name: Install the script that hands certificates to Caddy
+  ansible.builtin.copy:
+    src: install-certificate
+    dest: /etc/letsencrypt/renewal-hooks/deploy/install-certificate
+    mode: "0755"
+
+- name: Get the certificate
+  ansible.builtin.command:
+    argv:
+      - certbot
+      - certonly
+      - --non-interactive
+      - --agree-tos
+      - --register-unsafely-without-email
+      - --dns-cloudflare
+      - --dns-cloudflare-credentials=/etc/letsencrypt/cloudflare.ini
+      - --dns-cloudflare-propagation-seconds=30
+      - --cert-name=monitor
+      - "--domains=ntfy.{{ monitor_domain }},beszel.{{ monitor_domain }},uptime.{{ monitor_domain }}"
+    creates: /etc/letsencrypt/live/monitor/fullchain.pem
+
+- name: Hand the certificate to Caddy
+  ansible.builtin.command:
+    cmd: /etc/letsencrypt/renewal-hooks/deploy/install-certificate
+    creates: /etc/caddy/tls/privkey.pem
+  environment:
+    RENEWED_LINEAGE: /etc/letsencrypt/live/monitor
+
+- name: Put HTTPS in front of all three
+  ansible.builtin.template:
+    src: Caddyfile.j2
+    dest: /etc/caddy/Caddyfile
+    mode: "0644"
+  notify: Reload Caddy

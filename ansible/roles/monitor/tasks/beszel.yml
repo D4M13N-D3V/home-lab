@@ -1,0 +1,68 @@
+---
+- name: Create the Beszel user
+  ansible.builtin.user:
+    name: beszel
+    system: true
+    home: /var/lib/beszel
+    shell: /usr/sbin/nologin
+
+- name: Create Beszel's folders
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: beszel
+    group: beszel
+    mode: "0700"
+  loop: [/var/lib/beszel, /var/lib/beszel/beszel_data]
+
+- name: Download Beszel
+  ansible.builtin.get_url:
+    url: "https://github.com/henrygd/beszel/releases/download/v{{ beszel_version }}/beszel_linux_amd64.tar.gz"
+    dest: "/root/beszel-{{ beszel_version }}.tar.gz"
+    checksum: "sha256:{{ beszel_sha256 }}"
+    mode: "0644"
+
+- name: Unpack Beszel
+  ansible.builtin.unarchive:
+    src: "/root/beszel-{{ beszel_version }}.tar.gz"
+    dest: /usr/local/bin
+    remote_src: true
+    include: [beszel]
+    owner: root
+    group: root
+    mode: "0755"
+  notify: Restart Beszel
+
+- name: Write the first login
+  ansible.builtin.copy:
+    dest: /etc/beszel.env
+    content: |
+      APP_URL=https://beszel.{{ monitor_domain }}
+      USER_EMAIL=admin@{{ monitor_domain }}
+      USER_PASSWORD={{ beszel_password }}
+    mode: "0600"
+  no_log: true
+  notify: Restart Beszel
+
+- name: List the servers to watch
+  ansible.builtin.template:
+    src: beszel-systems.yml.j2
+    dest: /var/lib/beszel/beszel_data/config.yml
+    owner: beszel
+    group: beszel
+    mode: "0600"
+  notify: Restart Beszel
+
+- name: Install the Beszel service
+  ansible.builtin.copy:
+    src: beszel.service
+    dest: /etc/systemd/system/beszel.service
+    mode: "0644"
+  notify: Restart Beszel
+
+- name: Start Beszel
+  ansible.builtin.systemd_service:
+    name: beszel
+    state: started
+    enabled: true
+    daemon_reload: true

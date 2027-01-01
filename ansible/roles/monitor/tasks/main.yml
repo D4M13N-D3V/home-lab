@@ -1,0 +1,17 @@
+---
+- name: Install the basics
+  ansible.builtin.apt:
+    name: [ca-certificates, caddy, certbot, python3-certbot-dns-cloudflare]
+    update_cache: true
+
+- name: Set up ntfy
+  ansible.builtin.import_tasks: ntfy.yml
+
+- name: Set up Beszel
+  ansible.builtin.import_tasks: beszel.yml
+
+- name: Set up Uptime Kuma
+  ansible.builtin.import_tasks: uptime_kuma.yml
+
+- name: Set up HTTPS
+  ansible.builtin.import_tasks: https.yml

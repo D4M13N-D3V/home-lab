@@ -1,0 +1,10 @@
+---
+monitor_domain: home.d4m13n.dev
+monitor_topic: homelab
+
+ntfy_version: 2.41.0
+ntfy_sha256: 3bb1f5452ca5833fb6faaef4245fdcd78ce67f0c6034e0458bb12a83b8f909e9
+beszel_version: 0.22.0
+beszel_sha256: 5d385a58e8a15088934addda65d66ba9833fd7d0fb58af9671cd60bc24439a5c
+uptime_kuma_version: 2.5.14
+nodesource_key_sha256: b42e0321dabdc24e892115da705cf061167eac12a317f23d329862d0aa0a271d

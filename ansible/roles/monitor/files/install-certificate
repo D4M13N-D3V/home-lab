@@ -1,0 +1,8 @@
+#!/bin/sh
+# certbot runs this after every renewal.
+set -eu
+
+install -d -m 0750 -g caddy /etc/caddy/tls
+install -m 0640 -g caddy "$RENEWED_LINEAGE/fullchain.pem" /etc/caddy/tls/fullchain.pem
+install -m 0640 -g caddy "$RENEWED_LINEAGE/privkey.pem" /etc/caddy/tls/privkey.pem
+systemctl reload-or-restart caddy

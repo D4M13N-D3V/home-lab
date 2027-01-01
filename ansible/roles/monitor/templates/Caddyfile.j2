@@ -1,0 +1,7 @@
+{% for name, port in {'ntfy': 2586, 'beszel': 8090, 'uptime': 3001}.items() %}
+https://{{ name }}.{{ monitor_domain }} {
+	tls /etc/caddy/tls/fullchain.pem /etc/caddy/tls/privkey.pem
+	reverse_proxy 127.0.0.1:{{ port }}
+}
+
+{% endfor %}

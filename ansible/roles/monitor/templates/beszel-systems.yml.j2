@@ -1,0 +1,5 @@
+systems:
+{% for host in groups['proxmox'] %}
+  - name: {{ hostvars[host].ansible_facts.hostname }}
+    host: {{ hostvars[host].ansible_host }}
+{% endfor %}
