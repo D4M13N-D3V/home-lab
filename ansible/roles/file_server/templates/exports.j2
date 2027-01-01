@@ -1,0 +1,3 @@
+{% for client in file_server_nfs_clients %}
+{{ file_server_path }}/media {{ client }}(rw,sync,fsid=0,no_subtree_check,all_squash,anonuid={{ getent_passwd[file_server_user][1] }},anongid={{ getent_passwd[file_server_user][2] }})
+{% endfor %}

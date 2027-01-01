@@ -32,3 +32,24 @@ all:
       vars:
         ansible_user: root
         ansible_ssh_private_key_file: ~/.ssh/homelab_proxmox
+    monitor:
+      hosts:
+        monitor1:
+          ansible_host: 192.0.2.32
+      vars:
+        ansible_user: root
+        ansible_ssh_private_key_file: ~/.ssh/homelab_proxmox
+    files:
+      hosts:
+        files1:
+          ansible_host: 192.0.2.33
+      vars:
+        ansible_user: your_user # the username set in terraform/files.tf
+        ansible_ssh_private_key_file: ~/.ssh/homelab_proxmox
+    media:
+      hosts:
+        media1:
+          ansible_host: 192.0.2.34
+      vars:
+        ansible_user: your_user # the username set in terraform/media.tf
+        ansible_ssh_private_key_file: ~/.ssh/homelab_proxmox

@@ -1,0 +1,125 @@
+name: media
+
+x-app: &app
+  restart: unless-stopped
+  environment: &env
+    PUID: "1000"
+    PGID: "1000"
+    TZ: Etc/UTC
+
+services:
+  jellyfin:
+    <<: *app
+    image: {{ media_images.jellyfin }}
+    user: "1000:1000"
+    environment:
+      JELLYFIN_PublishedServerUrl: https://jellyfin.{{ media_domain }}
+    ports: ["8096:8096"]
+    volumes:
+      - ./jellyfin/config:/config
+      - ./jellyfin/cache:/cache
+      - {{ media_path }}:/media:ro
+    networks: [media]
+
+  seerr:
+    <<: *app
+    image: {{ media_images.seerr }}
+    init: true
+    ports: ["5055:5055"]
+    volumes: ["./seerr:/app/config"]
+    networks: [media]
+
+  radarr:
+    <<: *app
+    image: {{ media_images.radarr }}
+    environment:
+      <<: *env
+      RADARR__AUTH__METHOD: Forms
+      RADARR__AUTH__REQUIRED: Enabled
+      RADARR__AUTH__APIKEY: {{ media_api_key }}
+    ports: ["7878:7878"]
+    volumes: ["./radarr:/config", "{{ media_path }}:/media"]
+    networks:
+      media: {ipv4_address: 172.30.0.11}
+
+  sonarr:
+    <<: *app
+    image: {{ media_images.sonarr }}
+    environment:
+      <<: *env
+      SONARR__AUTH__METHOD: Forms
+      SONARR__AUTH__REQUIRED: Enabled
+      SONARR__AUTH__APIKEY: {{ media_api_key }}
+    ports: ["8989:8989"]
+    volumes: ["./sonarr:/config", "{{ media_path }}:/media"]
+    networks:
+      media: {ipv4_address: 172.30.0.12}
+
+  bazarr:
+    <<: *app
+    image: {{ media_images.bazarr }}
+    ports: ["6767:6767"]
+    volumes: ["./bazarr:/config", "{{ media_path }}:/media"]
+    networks: [media]
+
+  # Everything below only reaches the internet through Proton VPN.
+  # It starts once the VPN key is in the Keychain.
+  gluetun:
+    image: {{ media_images.gluetun }}
+    restart: unless-stopped
+    profiles: [vpn]
+    cap_add: [NET_ADMIN]
+    devices: ["/dev/net/tun:/dev/net/tun"]
+    environment:
+      TZ: Etc/UTC
+      VPN_SERVICE_PROVIDER: protonvpn
+      VPN_TYPE: wireguard
+      WIREGUARD_PRIVATE_KEY: "{{ media_vpn_key }}"
+      SERVER_COUNTRIES: {{ media_vpn_country }}
+      PORT_FORWARD_ONLY: "on"
+      VPN_PORT_FORWARDING: "on"
+      VPN_PORT_FORWARDING_UP_COMMAND: >-
+        /bin/sh -c 'wget -O- -nv --retry-connrefused --post-data
+        "json={\"listen_port\":{{ '{{PORT}}' }},\"current_network_interface\":\"{{ '{{VPN_INTERFACE}}' }}\",\"random_port\":false,\"upnp\":false}"
+        http://127.0.0.1:8080/api/v2/app/setPreferences'
+      VPN_PORT_FORWARDING_DOWN_COMMAND: >-
+        /bin/sh -c 'wget -O- -nv --retry-connrefused --post-data
+        "json={\"listen_port\":0,\"current_network_interface\":\"lo\"}"
+        http://127.0.0.1:8080/api/v2/app/setPreferences'
+    extra_hosts: ["radarr:172.30.0.11", "sonarr:172.30.0.12"]
+    ports:
+      - "8080:8080" # qBittorrent
+      - "9696:9696" # Prowlarr
+    volumes: ["./gluetun:/gluetun"]
+    networks: [media]
+
+  qbittorrent:
+    <<: *app
+    image: {{ media_images.qbittorrent }}
+    profiles: [vpn]
+    network_mode: service:gluetun
+    depends_on:
+      gluetun: {condition: service_healthy, restart: true}
+    environment:
+      <<: *env
+      WEBUI_PORT: "8080"
+    volumes: ["./qbittorrent:/config", "{{ media_path }}:/media"]
+
+  prowlarr:
+    <<: *app
+    image: {{ media_images.prowlarr }}
+    profiles: [vpn]
+    network_mode: service:gluetun
+    depends_on:
+      gluetun: {condition: service_healthy, restart: true}
+    environment:
+      <<: *env
+      PROWLARR__AUTH__METHOD: Forms
+      PROWLARR__AUTH__REQUIRED: Enabled
+      PROWLARR__AUTH__APIKEY: {{ media_api_key }}
+    volumes: ["./prowlarr:/config"]
+
+networks:
+  media:
+    ipam:
+      config: [{subnet: 172.30.0.0/24}]

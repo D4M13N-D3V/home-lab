@@ -1,0 +1,16 @@
+[global]
+  server role = standalone server
+  server min protocol = SMB3
+  map to guest = never
+  disable netbios = yes
+  load printers = no
+  vfs objects = catia fruit streams_xattr
+  fruit:metadata = stream
+  fruit:model = RackMac
+
+[files]
+  path = {{ file_server_path }}
+  valid users = {{ file_server_user }}
+  read only = no
+  create mask = 0664
+  directory mask = 0775

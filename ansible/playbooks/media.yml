@@ -1,0 +1,11 @@
+---
+- name: Set up the media stack
+  hosts: media
+  become: true
+  vars:
+    media_password: "{{ lookup('ansible.builtin.pipe', 'security find-generic-password -s homelab-media -a admin -w') }}"
+    media_api_key: "{{ lookup('ansible.builtin.pipe', 'security find-generic-password -s homelab-media -a api-key -w') }}"
+    # Empty until the Proton VPN key is saved. qBittorrent and Prowlarr wait for it.
+    media_vpn_key: "{{ lookup('ansible.builtin.pipe', 'security find-generic-password -s homelab-media -a protonvpn -w 2>/dev/null || true') }}"
+  roles:
+    - media

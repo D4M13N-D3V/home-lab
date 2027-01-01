@@ -1,0 +1,87 @@
+---
+- name: Install NFS and Samba
+  ansible.builtin.apt:
+    name: [nfs-kernel-server, samba]
+    update_cache: true
+
+- name: Format the data disk if it's empty
+  community.general.filesystem:
+    dev: "{{ file_server_disk }}"
+    fstype: ext4
+    opts: -m 0
+    resizefs: true
+
+- name: Mount the data disk
+  ansible.posix.mount:
+    src: "{{ file_server_disk }}"
+    path: "{{ file_server_path }}"
+    fstype: ext4
+    opts: defaults,noatime
+    state: mounted
+
+- name: Give unused space back to Proxmox every week
+  ansible.builtin.systemd_service:
+    name: fstrim.timer
+    state: started
+    enabled: true
+
+- name: Create the folders
+  ansible.builtin.file:
+    path: "{{ file_server_path }}/{{ item }}"
+    state: directory
+    owner: "{{ file_server_user }}"
+    group: "{{ file_server_user }}"
+    mode: "0775"
+  loop:
+    - media
+    - media/downloads
+    - media/movies
+    - media/tv
+
+- name: Look up the user's number
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ file_server_user }}"
+
+- name: Use only the newer NFS version
+  ansible.builtin.copy:
+    dest: /etc/nfs.conf.d/homelab.conf
+    content: |
+      [nfsd]
+      vers3=n
+    mode: "0644"
+  notify: Restart NFS
+
+- name: Choose who can use the folders over NFS
+  ansible.builtin.template:
+    src: exports.j2
+    dest: /etc/exports
+    mode: "0644"
+  notify: Restart NFS
+
+- name: Write Samba's settings
+  ansible.builtin.template:
+    src: smb.conf.j2
+    dest: /etc/samba/smb.conf
+    mode: "0644"
+    validate: testparm -s %s
+  notify: Restart Samba
+
+- name: See who has a Samba password
+  ansible.builtin.command: pdbedit -L
+  register: samba_users
+  changed_when: false
+
+- name: Set the Samba password
+  ansible.builtin.command:
+    cmd: smbpasswd -s -a {{ file_server_user }}
+    stdin: "{{ file_server_password }}\n{{ file_server_password }}"
+  when: samba_users.stdout is not search('^' ~ file_server_user ~ ':', multiline=True)
+  no_log: true
+
+- name: Start both
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+  loop: [nfs-server, smbd]

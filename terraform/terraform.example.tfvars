@@ -32,3 +32,7 @@ talos_nodes = {
   talos-worker8 = { node = "proxmox-node-3", address = "192.0.2.58", role = "worker" }
   talos-worker9 = { node = "proxmox-node-3", address = "192.0.2.59", role = "worker" }
 }
+
+monitor     = { node = "proxmox-node-2", id = 121, address = "192.0.2.32" }
+file_server = { node = "proxmox-node-2", id = 122, address = "192.0.2.33" }
+media       = { node = "proxmox-node-2", id = 123, address = "192.0.2.34" }

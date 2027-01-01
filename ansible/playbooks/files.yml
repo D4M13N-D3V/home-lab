@@ -1,0 +1,8 @@
+---
+- name: Set up the file server
+  hosts: files
+  become: true
+  vars:
+    file_server_password: "{{ lookup('ansible.builtin.pipe', 'security find-generic-password -s homelab-files -a damien -w') }}"
+  roles:
+    - file_server

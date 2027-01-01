@@ -1,0 +1,78 @@
+---
+- name: Install Docker and the NFS client
+  ansible.builtin.apt:
+    name: [docker.io, docker-compose, nfs-common]
+    update_cache: true
+
+- name: Open the file server's media folder
+  ansible.posix.mount:
+    src: "{{ media_source }}"
+    path: "{{ media_path }}"
+    fstype: nfs4
+    opts: rw,noatime,_netdev
+    state: mounted
+
+- name: Create the folder for Docker's extra settings
+  ansible.builtin.file:
+    path: /etc/systemd/system/docker.service.d
+    state: directory
+    mode: "0755"
+
+- name: Start Docker only when the media folder is there
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/docker.service.d/media.conf
+    content: |
+      [Unit]
+      RequiresMountsFor={{ media_path }}
+    mode: "0644"
+
+- name: Start Docker
+  ansible.builtin.systemd_service:
+    name: docker
+    state: started
+    enabled: true
+    daemon_reload: true
+
+- name: Create the folders for each app's settings
+  ansible.builtin.file:
+    path: "/opt/media/{{ item }}"
+    state: directory
+    owner: "1000"
+    group: "1000"
+    mode: "0750"
+  loop: [jellyfin, jellyfin/config, jellyfin/cache, seerr, radarr, sonarr, bazarr, prowlarr, qbittorrent, qbittorrent/qBittorrent, gluetun]
+
+- name: Give qBittorrent its first settings
+  ansible.builtin.copy:
+    src: qBittorrent.conf
+    dest: /opt/media/qbittorrent/qBittorrent/qBittorrent.conf
+    owner: "1000"
+    group: "1000"
+    mode: "0640"
+    force: false
+
+- name: Write the list of apps
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: /opt/media/compose.yml
+    mode: "0600"
+  no_log: true
+
+- name: Start the apps
+  community.docker.docker_compose_v2:
+    project_src: /opt/media
+    profiles: "{{ ['vpn'] if media_vpn_key else [] }}"
+    wait: true
+    wait_timeout: 300
+
+- name: Connect the apps to each other
+  ansible.builtin.script:
+    cmd: connect.py
+    executable: python3
+  environment:
+    MEDIA_PASSWORD: "{{ media_password }}"
+    MEDIA_API_KEY: "{{ media_api_key }}"
+    MEDIA_VPN: "{{ 'yes' if media_vpn_key else 'no' }}"
+    MEDIA_DOMAIN: "{{ media_domain }}"
+  register: media_connect
+  changed_when: "'changed:' in media_connect.stdout"
