@@ -32,7 +32,12 @@ spec:
             - {name: PUID, value: "1000"}
             - {name: PGID, value: "1000"}
             - {name: TZ, value: "Etc/UTC"}
-            - {name: APP_URL, value: "https://wizarr.home.d4m13n.dev"}
+            # Traefik and Cloudflare pass on each visitor's address, so its sign-in limits
+            # can count people separately. They already send the right host name.
+            - {name: TRUST_PROXY_HEADERS, value: "true"}
+            - {name: PROXY_FIX_X_HOST, value: "0"}
+            - {name: PROXY_FIX_X_PORT, value: "0"}
+            - {name: PROXY_FIX_X_PREFIX, value: "0"}
           ports:
             - containerPort: 5690
           startupProbe:

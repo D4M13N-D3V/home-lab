@@ -6,6 +6,7 @@
 #   seerr.d4m13n.dev     ->  http://seerr.media:5055
 #   ntfy.d4m13n.dev      ->  https://ntfy.home.d4m13n.dev
 #   thelounge.d4m13n.dev ->  http://thelounge.thelounge:9000
+#   wizarr.d4m13n.dev    ->  http://wizarr.media:5690
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:

@@ -58,8 +58,8 @@ flowchart LR
 | Public access | [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/) | Kubernetes |
 | Remote access | [Tailscale](https://tailscale.com/) | Every machine except the Talos VMs |
 
-No ports are open to the internet. Jellyfin, Seerr, ntfy and The Lounge are public
-through the tunnel, each with its own login. Everything else lives under
+No ports are open to the internet. Jellyfin, Seerr, Wizarr, ntfy and The Lounge are
+public through the tunnel, each with its own login. Everything else lives under
 `home.d4m13n.dev`, and those names only resolve on my own network.
 
 ## How it is built
