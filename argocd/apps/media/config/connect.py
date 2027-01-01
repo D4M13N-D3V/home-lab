@@ -351,8 +351,10 @@ def lidify():
     call("POST", f"{url}/system-settings", {
         "lidarrEnabled": True, "lidarrUrl": "http://lidarr:8686", "lidarrApiKey": KEY,
         "downloadSource": "lidarr", "transcodeCacheMaxGb": 5}, signed_in)
-    if new:
-        call("POST", f"{url}/onboarding/complete", {}, signed_in)
+    call("POST", f"{url}/onboarding/complete", {}, signed_in)
+    # Off until someone wants it: it downloads albums every Sunday and deletes them again.
+    call("GET", f"{url}/discover/config", headers=signed_in)
+    call("PATCH", f"{url}/discover/config", {"enabled": False}, signed_in)
     changed("Lidify")
 
 
