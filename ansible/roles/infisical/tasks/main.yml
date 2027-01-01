@@ -1,0 +1,71 @@
+---
+- name: Install the database, Redis and Caddy
+  ansible.builtin.apt:
+    name: [sudo, postgresql, python3-psycopg2, redis-server, caddy, ca-certificates]
+    update_cache: true
+
+- name: Add Infisical's signing key
+  ansible.builtin.get_url:
+    url: https://artifacts-infisical-core.infisical.com/infisical.gpg
+    dest: /usr/share/keyrings/infisical.asc
+    checksum: "sha256:{{ infisical_key_sha256 }}"
+    mode: "0644"
+
+- name: Add Infisical's package source
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/infisical.list
+    content: |
+      deb [arch=amd64 signed-by=/usr/share/keyrings/infisical.asc] https://artifacts-infisical-core.infisical.com/deb stable main
+    mode: "0644"
+
+- name: Install Infisical
+  ansible.builtin.apt:
+    name: "infisical-core={{ infisical_version }}"
+    update_cache: true
+
+- name: Create the database login
+  community.postgresql.postgresql_user:
+    name: infisical
+    password: "{{ infisical_db_password }}"
+  become: true
+  become_user: postgres
+  no_log: true
+
+- name: Create the database
+  community.postgresql.postgresql_db:
+    name: infisical
+    owner: infisical
+  become: true
+  become_user: postgres
+
+- name: Create the Infisical settings folder
+  ansible.builtin.file:
+    path: /etc/infisical
+    state: directory
+    mode: "0700"
+
+- name: Write the Infisical settings
+  ansible.builtin.template:
+    src: infisical.rb.j2
+    dest: /etc/infisical/infisical.rb
+    mode: "0600"
+  no_log: true
+
+- name: Apply the settings and start Infisical
+  ansible.builtin.command: infisical-ctl reconfigure
+  changed_when: false
+
+- name: Put HTTPS in front
+  ansible.builtin.template:
+    src: Caddyfile.j2
+    dest: /etc/caddy/Caddyfile
+    mode: "0644"
+  notify: Reload Caddy
+
+- name: Wait until Infisical answers
+  ansible.builtin.uri:
+    url: http://127.0.0.1:8080/api/status
+  register: infisical_status
+  until: infisical_status.status == 200
+  retries: 30
+  delay: 10

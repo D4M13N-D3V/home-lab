@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+umask 077
+
+node={{ infisical_node }}
+folder=/var/backups/infisical
+new="$folder/$(date +%F).dump"
+
+ssh -o BatchMode=yes -o HostKeyAlias="$node" \
+  -o UserKnownHostsFile="/etc/pve/nodes/$node/ssh_known_hosts" \
+  "root@{{ infisical_node_address }}" \
+  "pct exec {{ infisical_id }} -- su postgres -c 'pg_dump -Fc infisical'" > "$new.part"
+
+test "$(head -c 5 "$new.part")" = PGDMP
+mv "$new.part" "$new"
+find "$folder" -name '*.dump' -mtime +14 -delete

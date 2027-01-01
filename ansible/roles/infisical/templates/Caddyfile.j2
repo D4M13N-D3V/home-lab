@@ -1,0 +1,8 @@
+{
+	skip_install_trust
+}
+
+https://{{ infisical_name }}, https://{{ ansible_host }} {
+	tls internal
+	reverse_proxy 127.0.0.1:8080
+}

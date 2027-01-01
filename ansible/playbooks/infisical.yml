@@ -1,0 +1,18 @@
+---
+- name: Set up Infisical
+  hosts: infisical
+  vars:
+    infisical_encryption_key: "{{ lookup('ansible.builtin.pipe', 'security find-generic-password -s homelab-infisical -a encryption-key -w') }}"
+    infisical_auth_secret: "{{ lookup('ansible.builtin.pipe', 'security find-generic-password -s homelab-infisical -a auth-secret -w') }}"
+    infisical_db_password: "{{ lookup('ansible.builtin.pipe', 'security find-generic-password -s homelab-infisical -a db-password -w') }}"
+  roles:
+    - infisical
+
+- name: Back up Infisical to the other two servers
+  hosts: proxmox:!node3
+  vars:
+    infisical_node: iris
+    infisical_node_address: "{{ hostvars['node3'].ansible_host }}"
+    infisical_id: 120
+  roles:
+    - infisical_backup

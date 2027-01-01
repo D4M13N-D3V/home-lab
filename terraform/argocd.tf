@@ -25,6 +25,25 @@ resource "helm_release" "argocd" {
   chart            = "argo-cd"
   version          = "10.21.2"
   timeout          = 600
+  values = [yamlencode({
+    global = {
+      domain = "argocd.home.arpa"
+    }
+    configs = {
+      params = {
+        "server.insecure" = true
+      }
+    }
+    server = {
+      ingress = {
+        enabled          = true
+        ingressClassName = "traefik"
+        annotations = {
+          "traefik.ingress.kubernetes.io/router.entrypoints" = "websecure"
+        }
+      }
+    }
+  })]
 }
 
 resource "helm_release" "argocd_root" {
