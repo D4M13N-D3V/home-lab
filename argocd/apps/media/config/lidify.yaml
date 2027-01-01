@@ -1,0 +1,123 @@
+# Lidify plays the music library, and asks Lidarr for albums that aren't in it yet.
+# One image holds the web page, its API, PostgreSQL and Redis.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: lidify
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests: {storage: 20Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lidify
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: lidify}
+  template:
+    metadata:
+      labels: {app: lidify}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 60
+      initContainers:
+        # The image expects these folders to exist, and a new volume is empty.
+        - name: folders
+          image: &image ghcr.io/fjordnode/lidify:sha-632683e@sha256:ac2dd5503fd8647c940fa1f168fcddb5e5f44619421547816eb155ca96337a3c
+          command: [mkdir, -p, /data/postgres, /data/redis]
+          volumeMounts:
+            - {name: data, mountPath: /data}
+      containers:
+        - name: lidify
+          image: *image
+          env:
+            - {name: TZ, value: "Etc/UTC"}
+            # Where Lidarr reports finished downloads.
+            - {name: LIDIFY_CALLBACK_URL, value: "http://lidify:3030"}
+          ports:
+            - containerPort: 3030
+          startupProbe:
+            httpGet: {path: /api/health, port: 3030}
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet: {path: /api/health, port: 3030}
+            timeoutSeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 1Gi}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            # Read-only: Lidarr adds and removes the music, Lidify only plays it.
+            - {name: media, mountPath: /music, subPath: music, readOnly: true}
+            - {name: overrides, mountPath: /etc/supervisor/conf.d/zz-overrides.conf, subPath: zz-overrides.conf}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: lidify}
+        - name: media
+          nfs: {server: 192.168.1.7, path: /}
+        - name: overrides
+          configMap: {name: lidify}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: lidify
+data:
+  zz-overrides.conf: |
+    # The mood analysis needs a processor feature (AVX) that these servers don't have.
+    [program:audio-analyzer]
+    autostart=false
+    autorestart=false
+
+    # The database's password is the same in every copy of Lidify, so keep it inside this pod.
+    [program:postgres]
+    command=/usr/lib/postgresql/16/bin/postgres -D /data/postgres -c listen_addresses=localhost
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lidify
+spec:
+  selector: {app: lidify}
+  ports:
+    - port: 3030
+---
+# Lidify lets anyone create an account, and shows its job list without a login.
+# Traefik refuses both. An admin can still add people in Lidify's settings.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: refuse
+spec:
+  ipAllowList:
+    sourceRange: [127.0.0.1/32]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: lidify-refused
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.middlewares: media-refuse@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: lidify.home.d4m13n.dev
+      http:
+        paths:
+          - path: /api/onboarding/register
+            pathType: Prefix
+            backend: &backend
+              service: {name: lidify, port: {number: 3030}}
+          - path: /api/admin/queues
+            pathType: Prefix
+            backend: *backend

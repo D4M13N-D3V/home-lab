@@ -337,6 +337,25 @@ def tdarr():
     changed("Tdarr login")
 
 
+def lidify():
+    url = "http://lidify:3030/api"
+    wait_for(f"{url}/health")
+    status, _ = call("GET", f"{url}/onboarding/status")
+    new = not status["hasAccount"]
+    if not new and has(LIDARR, "notification", "Webhook"):
+        return
+    answer, _ = call("POST", f"{url}/onboarding/register" if new else f"{url}/auth/login",
+                     {"username": USER, "password": PASSWORD})
+    signed_in = {"Authorization": f"Bearer {answer['token']}"}
+    # Saving this also makes Lidarr tell Lidify about finished downloads.
+    call("POST", f"{url}/system-settings", {
+        "lidarrEnabled": True, "lidarrUrl": "http://lidarr:8686", "lidarrApiKey": KEY,
+        "downloadSource": "lidarr", "transcodeCacheMaxGb": 5}, signed_in)
+    if new:
+        call("POST", f"{url}/onboarding/complete", {}, signed_in)
+    changed("Lidify")
+
+
 def arrs():
     """Radarr, Sonarr, Lidarr, Readarr and Prowlarr."""
     arr_login("Prowlarr", PROWLARR)
@@ -383,7 +402,7 @@ def downloads():
 def main():
     failed = []
     for step in (arrs, jellyfin_links, seerr, bazarr, downloads, kapowarr, autobrr, jellystat,
-                 dispatcharr, profilarr, tdarr):
+                 dispatcharr, profilarr, tdarr, lidify):
         try:
             step()
         except (Exception, SystemExit) as error:  # one broken app shouldn't hold up the others

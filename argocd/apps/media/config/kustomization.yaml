@@ -10,6 +10,7 @@ resources:
   - sonarr.yaml
   - qbittorrent.yaml
   - lidarr.yaml
+  - lidify.yaml
   - readarr.yaml
   - kapowarr.yaml
   - autobrr.yaml

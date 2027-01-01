@@ -133,3 +133,10 @@ spec:
             pathType: Prefix
             backend:
               service: {name: homarr, port: {number: 7575}}
+    - host: lidify.home.d4m13n.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: lidify, port: {number: 3030}}
