@@ -1,0 +1,9 @@
+apiVersion: externaldns.k8s.io/v1alpha1
+kind: DNSEndpoint
+metadata:
+  name: monitor
+spec:
+  endpoints:
+    - {dnsName: ntfy.home.d4m13n.dev, recordType: A, targets: [192.168.1.6]}
+    - {dnsName: beszel.home.d4m13n.dev, recordType: A, targets: [192.168.1.6]}
+    - {dnsName: uptime.home.d4m13n.dev, recordType: A, targets: [192.168.1.6]}

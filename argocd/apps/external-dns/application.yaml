@@ -15,6 +15,7 @@ spec:
             name: pihole
           sources:
             - ingress
+            - crd
           domainFilters:
             - home.d4m13n.dev
           policy: sync
@@ -40,3 +41,4 @@ spec:
       selfHeal: true
     syncOptions:
       - CreateNamespace=true
+      - SkipDryRunOnMissingResource=true
