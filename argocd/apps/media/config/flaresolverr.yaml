@@ -1,0 +1,62 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: flareresolverr
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests: {storage: 2Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: flareresolverr
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: flareresolverr}
+  template:
+    metadata:
+      labels: {app: flareresolverr}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      containers:
+        - name: flareresolverr
+          image: flaresolverr/flaresolverr:latest
+          env:
+            - {name: PUID, value: "1000"}
+            - {name: PGID, value: "1000"}
+            - {name: TZ, value: Etc/UTC}
+          ports:
+            - containerPort: 8191
+          startupProbe:
+            httpGet: {path: /ping, port: 8191}
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /ping, port: 8191}
+            timeoutSeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+          volumeMounts:
+            - {name: config, mountPath: /config}
+            - {name: media, mountPath: /media}
+      volumes:
+        - name: config
+          persistentVolumeClaim: {claimName: flareresolverr}
+        - name: media
+          nfs: {server: 192.168.1.7, path: /}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: flareresolverr
+spec:
+  selector: {app: flareresolverr}
+  ports:
+    - port: 8989
