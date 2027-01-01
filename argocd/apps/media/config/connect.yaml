@@ -1,0 +1,35 @@
+# Checks every 10 minutes that the apps are linked together, and adds what's missing.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: connect
+spec:
+  schedule: "*/10 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 540
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext: {runAsUser: 1000, runAsGroup: 1000}
+          containers:
+            - name: connect
+              image: python:3.14.11-alpine3.25
+              command: [python3, -u, /scripts/connect.py]
+              env:
+                - {name: DOMAIN, value: home.d4m13n.dev}
+                - name: API_KEY
+                  valueFrom: {secretKeyRef: {name: media-api-key, key: password}}
+                - name: PASSWORD
+                  valueFrom: {secretKeyRef: {name: media-login, key: password}}
+              volumeMounts:
+                - {name: scripts, mountPath: /scripts}
+          volumes:
+            - name: scripts
+              configMap: {name: media-scripts}

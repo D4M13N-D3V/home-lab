@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Give every media app the same login and connect the apps to each other.
 
 Each step looks first and only changes what's missing, so it's safe to run again
@@ -7,24 +6,22 @@ and it leaves alone anything you change later in the apps.
 
 import json
 import os
-import subprocess
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
-PASSWORD = os.environ["MEDIA_PASSWORD"]
-KEY = os.environ["MEDIA_API_KEY"]
-DOMAIN = os.environ["MEDIA_DOMAIN"]
-VPN = os.environ["MEDIA_VPN"] == "yes"
+PASSWORD = os.environ["PASSWORD"]
+KEY = os.environ["API_KEY"]
+DOMAIN = os.environ["DOMAIN"]
 USER = "admin"
 
-RADARR = "http://127.0.0.1:7878/api/v3"
-SONARR = "http://127.0.0.1:8989/api/v3"
-PROWLARR = "http://127.0.0.1:9696/api/v1"
-JELLYFIN = "http://127.0.0.1:8096"
-SEERR = "http://127.0.0.1:5055/api/v1"
-BAZARR = "http://127.0.0.1:6767/api"
+RADARR = "http://radarr:7878/api/v3"
+SONARR = "http://sonarr:8989/api/v3"
+PROWLARR = "http://prowlarr:9696/api/v1"
+JELLYFIN = "http://jellyfin:8096"
+SEERR = "http://seerr:5055/api/v1"
+BAZARR = "http://bazarr:6767/api"
 
 ARR = {"X-Api-Key": KEY}
 
@@ -85,8 +82,7 @@ def arr_folder(name, api, path):
 
 def arr_add(name, api, kind, implementation, label, values, extra):
     """Add a download client or a connected app, starting from the app's own template."""
-    existing, _ = call("GET", f"{api}/{kind}", headers=ARR)
-    if any(item["implementation"] == implementation for item in existing):
+    if has(api, kind, implementation):
         return
     templates, _ = call("GET", f"{api}/{kind}/schema", headers=ARR)
     item = next(t for t in templates if t["implementation"] == implementation)
@@ -99,25 +95,17 @@ def arr_add(name, api, kind, implementation, label, values, extra):
     changed(f"{name}: {label}")
 
 
-def qbittorrent():
-    """qBittorrent trusts requests from inside its own container, so set the login there."""
-    def inside(path, data=None):
-        command = ["docker", "exec", "-i", "media-qbittorrent-1", "curl", "-fsS",
-                   f"http://127.0.0.1:8080/api/v2/{path}"]
-        if data is not None:
-            command += ["--data-urlencode", "json@-"]
-        return subprocess.run(command, input=data, capture_output=True, text=True, check=True).stdout
+def has(api, kind, implementation):
+    existing, _ = call("GET", f"{api}/{kind}", headers=ARR)
+    return any(item["implementation"] == implementation for item in existing)
 
-    wait_for("http://127.0.0.1:8080/")
-    if json.loads(inside("app/preferences"))["web_ui_username"] != USER or \
-            not json.loads(inside("torrents/categories")):
-        inside("app/setPreferences", json.dumps({"web_ui_username": USER, "web_ui_password": PASSWORD}))
-        for category in ("radarr", "tv-sonarr"):
-            subprocess.run(["docker", "exec", "media-qbittorrent-1", "curl", "-fsS", "-d",
-                            f"category={category}",
-                            "http://127.0.0.1:8080/api/v2/torrents/createCategory"],
-                           capture_output=True, check=True)
-        changed("qBittorrent login")
+
+def running(url):
+    try:
+        with urllib.request.urlopen(url, timeout=5):
+            return True
+    except OSError:
+        return False
 
 
 def jellyfin():
@@ -207,17 +195,8 @@ def seerr():
 
 
 def bazarr():
-    wait_for("http://127.0.0.1:6767/")
-    for _ in range(30):
-        text = open("/opt/media/bazarr/config/config.yaml").read()
-        section = text.split("\nauth:\n", 1)[-1]
-        key = next((line.split(":", 1)[1].strip().strip("'\"") for line in section.splitlines()
-                    if line.strip().startswith("apikey:")), "")
-        if key:
-            break
-        time.sleep(2)
-    headers = {"X-API-KEY": key}
-    settings, _ = call("GET", f"{BAZARR}/system/settings", headers=headers)
+    wait_for("http://bazarr:6767/")
+    settings, _ = call("GET", f"{BAZARR}/system/settings", headers={"X-API-KEY": KEY})
     if settings["auth"]["type"] == "form":
         return
     call("POST", f"{BAZARR}/system/settings", {
@@ -227,34 +206,38 @@ def bazarr():
         "settings-sonarr-ip": "sonarr", "settings-sonarr-port": "8989", "settings-sonarr-apikey": KEY,
         "settings-analytics-enabled": "false",
         "settings-auth-type": "form", "settings-auth-username": USER, "settings-auth-password": PASSWORD,
-    }, headers, form=True)
+    }, {"X-API-KEY": KEY}, form=True)
     changed("Bazarr")
 
 
 arr_login("Radarr", RADARR)
 arr_login("Sonarr", SONARR)
+arr_login("Prowlarr", PROWLARR)
 arr_folder("Radarr", RADARR, "/media/movies")
 arr_folder("Sonarr", SONARR, "/media/tv")
+for app, port in (("Radarr", 7878), ("Sonarr", 8989)):
+    arr_add("Prowlarr", PROWLARR, "applications", app, app, {
+        "prowlarrUrl": "http://prowlarr:9696", "baseUrl": f"http://{app.lower()}:{port}",
+        "apiKey": KEY}, {"syncLevel": "fullSync"})
+
 jellyfin()
-jellyfin_token = jellyfin_setup()
-arr_notify_jellyfin("Radarr", RADARR, {
-    "onDownload": True, "onUpgrade": True, "onRename": True, "onMovieDelete": True,
-    "onMovieFileDelete": True}, jellyfin_token)
-arr_notify_jellyfin("Sonarr", SONARR, {
-    "onDownload": True, "onUpgrade": True, "onRename": True, "onSeriesDelete": True,
-    "onEpisodeFileDelete": True}, jellyfin_token)
+if not (has(RADARR, "notification", "MediaBrowser") and has(SONARR, "notification", "MediaBrowser")):
+    jellyfin_token = jellyfin_setup()
+    arr_notify_jellyfin("Radarr", RADARR, {
+        "onDownload": True, "onUpgrade": True, "onRename": True, "onMovieDelete": True,
+        "onMovieFileDelete": True}, jellyfin_token)
+    arr_notify_jellyfin("Sonarr", SONARR, {
+        "onDownload": True, "onUpgrade": True, "onRename": True, "onSeriesDelete": True,
+        "onEpisodeFileDelete": True}, jellyfin_token)
 seerr()
 bazarr()
 
-if VPN:
-    qbittorrent()
-    client = {"host": "gluetun", "port": 8080, "username": USER, "password": PASSWORD}
+# qBittorrent only runs once the VPN is connected, so it can join later.
+if running("http://qbittorrent:8080/"):
+    client = {"host": "qbittorrent", "port": 8080, "username": USER, "password": PASSWORD}
     arr_add("Radarr", RADARR, "downloadclient", "QBittorrent", "qBittorrent",
             {**client, "movieCategory": "radarr"}, {"enable": True})
     arr_add("Sonarr", SONARR, "downloadclient", "QBittorrent", "qBittorrent",
             {**client, "tvCategory": "tv-sonarr"}, {"enable": True})
-    arr_login("Prowlarr", PROWLARR)
-    for app, port in (("Radarr", 7878), ("Sonarr", 8989)):
-        arr_add("Prowlarr", PROWLARR, "applications", app, app, {
-            "prowlarrUrl": "http://gluetun:9696", "baseUrl": f"http://{app.lower()}:{port}",
-            "apiKey": KEY}, {"syncLevel": "fullSync"})
+else:
+    print("qBittorrent isn't running yet, so it will be connected on a later run")

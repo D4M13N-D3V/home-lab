@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - secrets.yaml
+  - jellyfin.yaml
+  - seerr.yaml
+  - bazarr.yaml
+  - prowlarr.yaml
+  - radarr.yaml
+  - sonarr.yaml
+  - qbittorrent.yaml
+  - connect.yaml
+  - ingress.yaml
+configMapGenerator:
+  - name: media-scripts
+    files: [seed.py, connect.py]

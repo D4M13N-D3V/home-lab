@@ -2,4 +2,15 @@
 file_server_disk: /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi1
 file_server_path: /srv/files
 file_server_user: damien
-file_server_nfs_clients: [192.168.1.8]
+
+# The Kubernetes workers, because any of them can run a media app.
+file_server_nfs_clients:
+  - 192.168.1.140
+  - 192.168.1.141
+  - 192.168.1.142
+  - 192.168.1.143
+  - 192.168.1.144
+  - 192.168.1.145
+  - 192.168.1.146
+  - 192.168.1.147
+  - 192.168.1.148

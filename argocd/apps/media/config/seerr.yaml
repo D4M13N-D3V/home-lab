@@ -1,0 +1,56 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: seerr
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests: {storage: 2Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: seerr
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: seerr}
+  template:
+    metadata:
+      labels: {app: seerr}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, fsGroupChangePolicy: OnRootMismatch}
+      containers:
+        - name: seerr
+          image: seerr/seerr:v3.5.2
+          ports:
+            - containerPort: 5055
+          startupProbe:
+            httpGet: {path: /api/v1/settings/public, port: 5055}
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /api/v1/settings/public, port: 5055}
+            timeoutSeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 512Mi}
+          volumeMounts:
+            - {name: config, mountPath: /app/config}
+      volumes:
+        - name: config
+          persistentVolumeClaim: {claimName: seerr}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: seerr
+spec:
+  selector: {app: seerr}
+  ports:
+    - port: 5055

@@ -1,0 +1,78 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: bazarr
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests: {storage: 2Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bazarr
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: bazarr}
+  template:
+    metadata:
+      labels: {app: bazarr}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {fsGroup: 1000, fsGroupChangePolicy: OnRootMismatch}
+      initContainers:
+        - name: first-settings
+          image: python:3.14.11-alpine3.25
+          command: [python3, /scripts/seed.py, bazarr]
+          env:
+            - name: API_KEY
+              valueFrom: {secretKeyRef: {name: media-api-key, key: password}}
+            - name: PASSWORD
+              valueFrom: {secretKeyRef: {name: media-login, key: password}}
+          securityContext: {runAsUser: 1000, runAsGroup: 1000}
+          volumeMounts:
+            - {name: config, mountPath: /config}
+            - {name: scripts, mountPath: /scripts}
+      containers:
+        - name: bazarr
+          image: lscr.io/linuxserver/bazarr:1.6.3
+          env:
+            - {name: PUID, value: "1000"}
+            - {name: PGID, value: "1000"}
+            - {name: TZ, value: Etc/UTC}
+          ports:
+            - containerPort: 6767
+          startupProbe:
+            tcpSocket: {port: 6767}
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            tcpSocket: {port: 6767}
+            timeoutSeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+          volumeMounts:
+            - {name: config, mountPath: /config}
+            - {name: media, mountPath: /media}
+      volumes:
+        - name: config
+          persistentVolumeClaim: {claimName: bazarr}
+        - name: media
+          nfs: {server: 192.168.1.7, path: /}
+        - name: scripts
+          configMap: {name: media-scripts}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bazarr
+spec:
+  selector: {app: bazarr}
+  ports:
+    - port: 6767
