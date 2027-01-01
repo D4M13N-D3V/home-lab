@@ -49,4 +49,4 @@ metadata:
 spec:
   selector: {app: flareresolverr}
   ports:
-    - port: 8989
+    - port: 8191
