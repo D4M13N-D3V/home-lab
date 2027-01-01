@@ -1,0 +1,46 @@
+# The cluster makes up this login and key once, and then keeps them.
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: Password
+metadata:
+  name: media
+spec:
+  length: 32
+  digits: 8
+  symbols: 0
+  noUpper: true
+  allowRepeat: true
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: media-login
+spec:
+  refreshPolicy: CreatedOnce
+  target: {name: media-login}
+  dataFrom:
+    - sourceRef:
+        generatorRef: {apiVersion: generators.external-secrets.io/v1alpha1, kind: Password, name: media}
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: media-api-key
+spec:
+  refreshPolicy: CreatedOnce
+  target: {name: media-api-key}
+  dataFrom:
+    - sourceRef:
+        generatorRef: {apiVersion: generators.external-secrets.io/v1alpha1, kind: Password, name: media}
+---
+# The Proton VPN key comes from Infisical. qBittorrent waits until it's there.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: protonvpn
+spec:
+  refreshInterval: 5m
+  secretStoreRef: {kind: ClusterSecretStore, name: infisical}
+  target: {name: protonvpn}
+  data:
+    - secretKey: key
+      remoteRef: {key: PROTONVPN_PRIVATE_KEY}
