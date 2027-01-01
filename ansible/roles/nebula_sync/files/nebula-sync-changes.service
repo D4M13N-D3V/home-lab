@@ -1,0 +1,9 @@
+[Unit]
+Description=Sync the other Pi-holes if this one's settings changed
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+StateDirectory=pihole-sync
+ExecStart=/usr/local/sbin/pihole-sync-if-changed

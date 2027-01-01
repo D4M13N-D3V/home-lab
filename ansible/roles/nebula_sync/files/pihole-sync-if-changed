@@ -1,0 +1,14 @@
+#!/bin/sh
+# Every sync restarts DNS on the other Pi-holes, so only sync when a setting really changed.
+set -eu
+
+last=/var/lib/pihole-sync/last
+new=$(grep -v '^#' /etc/pihole/pihole.toml | sha256sum)
+
+if [ "$new" = "$(cat "$last" 2>/dev/null || true)" ]; then
+  exit 0
+fi
+
+echo "Settings changed, syncing the other Pi-holes"
+systemctl start nebula-sync.service
+echo "$new" > "$last"
