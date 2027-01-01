@@ -1,0 +1,103 @@
+# The Lounge is a web page for IRC chat. It stays connected while the page is closed.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: thelounge
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests: {storage: 5Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: thelounge
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: thelounge}
+  template:
+    metadata:
+      labels: {app: thelounge}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        # Creates the login the first time only, so a password changed in the app stays changed.
+        - name: first-login
+          image: ghcr.io/thelounge/thelounge:4.5.2
+          command: [sh, -ec]
+          args:
+            - |
+              mkdir -p "$THELOUNGE_HOME/users"
+              [ -e "$THELOUNGE_HOME/users/$LOGIN_NAME.json" ] ||
+                thelounge add "$LOGIN_NAME" --password "$LOGIN_PASSWORD" --save-logs
+          env:
+            - name: LOGIN_NAME
+              valueFrom: {secretKeyRef: {name: thelounge-login, key: username}}
+            - name: LOGIN_PASSWORD
+              valueFrom: {secretKeyRef: {name: thelounge-login, key: password}}
+          securityContext: &locked
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts: &files
+            - {name: data, mountPath: /var/opt/thelounge}
+            - {name: config, mountPath: /var/opt/thelounge/config.js, subPath: config.js}
+      containers:
+        - name: thelounge
+          image: ghcr.io/thelounge/thelounge:4.5.2
+          ports:
+            - containerPort: 9000
+          startupProbe:
+            httpGet: {path: /, port: 9000}
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /, port: 9000}
+            timeoutSeconds: 5
+          resources:
+            requests: {cpu: 20m, memory: 128Mi}
+          securityContext: *locked
+          volumeMounts: *files
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: thelounge}
+        - name: config
+          configMap: {name: thelounge}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: thelounge
+spec:
+  selector: {app: thelounge}
+  ports:
+    - port: 9000
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: thelounge
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: thelounge.home.d4m13n.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: thelounge, port: {number: 9000}}

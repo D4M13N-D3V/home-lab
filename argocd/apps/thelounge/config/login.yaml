@@ -1,0 +1,28 @@
+# A random password for the first login, made once in the cluster.
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: Password
+metadata:
+  name: thelounge
+spec:
+  length: 32
+  digits: 8
+  symbols: 0
+  noUpper: false
+  allowRepeat: true
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: thelounge-login
+spec:
+  refreshPolicy: CreatedOnce
+  target:
+    name: thelounge-login
+    template:
+      type: kubernetes.io/basic-auth
+      data:
+        username: damien
+        password: "{{ .password }}"
+  dataFrom:
+    - sourceRef:
+        generatorRef: {apiVersion: generators.external-secrets.io/v1alpha1, kind: Password, name: thelounge}
