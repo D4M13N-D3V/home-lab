@@ -1,27 +1,12 @@
-apiVersion: v1
-kind: Secret
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
 metadata:
-  name: infisical-identity
-stringData:
-  identityId: 4320c0d6-d06b-4961-ba42-3c68e65c04bf
----
-apiVersion: external-secrets.io/v1
-kind: ClusterSecretStore
-metadata:
-  name: infisical
-  annotations:
-    argocd.argoproj.io/sync-wave: "1"
-spec:
-  provider:
-    infisical:
-      hostAPI: https://192.168.1.5
-      caBundle: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJvekNDQVVtZ0F3SUJBZ0lRRi92bVBXTUlGWFdlcHB3U3EyUkxLakFLQmdncWhrak9QUVFEQWpBd01TNHcKTEFZRFZRUURFeVZEWVdSa2VTQk1iMk5oYkNCQmRYUm9iM0pwZEhrZ0xTQXlNREkzSUVWRFF5QlNiMjkwTUI0WApEVEkzTURFd01UQXdOVFF6T1ZvWERUTTJNVEV3T1RBd05UUXpPVm93TURFdU1Dd0dBMVVFQXhNbFEyRmtaSGtnClRHOWpZV3dnUVhWMGFHOXlhWFI1SUMwZ01qQXlOeUJGUTBNZ1VtOXZkREJaTUJNR0J5cUdTTTQ5QWdFR0NDcUcKU000OUF3RUhBMElBQkxEdFVkMnF1WFM0NkxzWTlpMmFvbU9BYUlxQytwY0VFRFoyQktIQ1lGYzZ3MTF2MzFKVgpBNS9OSHAwdi9qZGN5YjJjTkRqb0ZMNlFSM1o0eFRPS2U4cWpSVEJETUE0R0ExVWREd0VCL3dRRUF3SUJCakFTCkJnTlZIUk1CQWY4RUNEQUdBUUgvQWdFQk1CMEdBMVVkRGdRV0JCUU9aRzMvRUNtalNlbVRLY21RaWpPVHpidFkKdlRBS0JnZ3Foa2pPUFFRREFnTklBREJGQWlFQXh2Z0hOUVZiQndvVU1mS1FjSXV3LzJFanRoWVFwWmFlT0wrbQpwUzFkQjBzQ0lGazlNdEFGRW9TSzMzYXhZUmMyK2lyTmExb3hCNllIdGZoTDc0VTdpS0VECi0tLS0tRU5EIENFUlRJRklDQVRFLS0tLS0K
-      auth:
-        kubernetesAuthCredentials:
-          identityId:
-            name: infisical-identity
-            namespace: external-secrets
-            key: identityId
-      secretsScope:
-        projectSlug: homelab-g5-wt
-        environmentSlug: prod
+  name: external-secrets-token-review
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: system:auth-delegator
+subjects:
+  - kind: ServiceAccount
+    name: external-secrets
+    namespace: external-secrets
