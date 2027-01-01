@@ -8,3 +8,4 @@ beszel_version: 0.22.0
 beszel_sha256: 5d385a58e8a15088934addda65d66ba9833fd7d0fb58af9671cd60bc24439a5c
 uptime_kuma_version: 2.5.14
 nodesource_key_sha256: b42e0321dabdc24e892115da705cf061167eac12a317f23d329862d0aa0a271d
+monitor_public_ntfy: ntfy.d4m13n.dev

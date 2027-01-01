@@ -19,7 +19,6 @@ resources:
   - unpackerr.yaml
   - decluttarr.yaml
   - dispatcharr.yaml
-  - homarr.yaml
   - profilarr.yaml
   - janitorr.yaml
   - jellystat.yaml

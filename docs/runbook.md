@@ -382,6 +382,7 @@ these to its **Production** environment:
 | --- | --- |
 | `CLOUDFLARE_API_TOKEN` | A [Cloudflare token](https://dash.cloudflare.com/profile/api-tokens) for the domain, with **Zone, DNS, Edit** and **Zone, Zone, Read** |
 | `PIHOLE_PASSWORD` | pihole1's web password |
+| `CLOUDFLARE_TUNNEL_TOKEN` | The token of a [Cloudflare Tunnel](https://dash.cloudflare.com/?to=/:account/tunnels). Its addresses are listed in [`cloudflared.yaml`](../argocd/apps/cloudflared/config/cloudflared.yaml). |
 
 ### Let the cluster sign in
 

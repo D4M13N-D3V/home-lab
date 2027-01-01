@@ -54,6 +54,7 @@ flowchart LR
 | DNS records | [ExternalDNS](https://kubernetes-sigs.github.io/external-dns/) | Kubernetes |
 | Secrets | [Infisical](https://infisical.com/), delivered by [External Secrets](https://external-secrets.io/) | A container, and Kubernetes |
 | Media | [Jellyfin](https://jellyfin.org/) and the apps around it, in [`argocd/apps/media`](argocd/apps/media) | Kubernetes, with the files on a file server |
+| Public access | [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/) | Kubernetes |
 | Remote access | [Tailscale](https://tailscale.com/) | Every machine except the Talos VMs |
 
 Nothing is open to the internet. The web pages live under `home.d4m13n.dev`, and

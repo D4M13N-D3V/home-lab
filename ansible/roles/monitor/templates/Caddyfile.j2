@@ -5,3 +5,12 @@ https://{{ name }}.{{ monitor_domain }} {
 }
 
 {% endfor %}
+
+# The public address. Visitors arrive through the Cloudflare Tunnel, which passes on
+# who they really are, so ntfy can slow down one person without blocking everyone.
+https://{{ monitor_public_ntfy }} {
+	tls /etc/caddy/tls/fullchain.pem /etc/caddy/tls/privkey.pem
+	reverse_proxy 127.0.0.1:2586 {
+		header_up X-Forwarded-For {http.request.header.Cf-Connecting-Ip}
+	}
+}
