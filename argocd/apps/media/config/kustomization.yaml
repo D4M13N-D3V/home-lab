@@ -23,7 +23,7 @@ resources:
   - profilarr.yaml
   - janitorr.yaml
   - jellystat.yaml
-  - flareresolverr.yaml
+  - flaresolverr.yaml
   - dozzle.yaml
   - connect.yaml
   - ingress.yaml
