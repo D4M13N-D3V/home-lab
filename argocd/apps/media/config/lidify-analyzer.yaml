@@ -34,8 +34,8 @@ spec:
               cd /app/audio-analyzer && exec nice -n 19 python3 analyzer.py
           env:
             # Songs at a time on each server.
-            - {name: NUM_WORKERS, value: "2"}
-            - {name: BATCH_SIZE, value: "4"}
+            - {name: NUM_WORKERS, value: "3"}
+            - {name: BATCH_SIZE, value: "9"}
             - {name: BASE_TRACK_TIMEOUT, value: "300"}
             # Songs waiting their turn also count as "processing", so only give up after a day.
             - {name: STALE_PROCESSING_MINUTES, value: "1440"}
@@ -45,7 +45,7 @@ spec:
           resources:
             # A small request means every other app gets the processor first.
             requests: {cpu: 20m, memory: 1Gi}
-            limits: {cpu: "3", memory: 4Gi}
+            limits: {cpu: "4", memory: 6Gi}
           volumeMounts:
             - {name: media, mountPath: /music, subPath: music, readOnly: true}
         # Makes Lidify's database look local, through an encrypted link that needs our certificate.
