@@ -1,0 +1,41 @@
+# Answers Lidify in Last.fm's place. Only other apps in the cluster can reach it.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: music-info
+spec:
+  selector:
+    matchLabels: {app: music-info}
+  template:
+    metadata:
+      labels: {app: music-info}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsUser: 1000, runAsGroup: 1000}
+      containers:
+        - name: music-info
+          image: python:3.14.11-alpine3.25
+          command: [python3, -u, /scripts/music-info.py]
+          env:
+            - name: API_KEY
+              valueFrom: {secretKeyRef: {name: media-api-key, key: password}}
+          readinessProbe:
+            httpGet: {path: /health, port: 8080}
+          resources:
+            requests: {cpu: 10m, memory: 64Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts}
+      volumes:
+        - name: scripts
+          configMap: {name: music-info}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: music-info
+spec:
+  selector: {app: music-info}
+  ports:
+    - port: 8080

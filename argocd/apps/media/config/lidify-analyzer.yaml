@@ -1,0 +1,151 @@
+# Listens to every song and works out its mood, tempo and key. That is slow, so it's
+# spread over the three servers instead of running inside Lidify.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lidify-analyzer
+spec:
+  replicas: 3
+  strategy:
+    rollingUpdate: {maxSurge: 0, maxUnavailable: 1}
+  selector:
+    matchLabels: {app: lidify-analyzer}
+  template:
+    metadata:
+      labels: {app: lidify-analyzer}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # One on each physical server.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels: {app: lidify-analyzer}
+      containers:
+        - name: analyzer
+          image: ghcr.io/fjordnode/lidify:sha-632683e@sha256:ac2dd5503fd8647c940fa1f168fcddb5e5f44619421547816eb155ca96337a3c
+          command:
+            - sh
+            - -c
+            - |
+              until redis-cli ping | grep -q PONG; do echo "waiting for Lidify"; sleep 5; done
+              cd /app/audio-analyzer && exec nice -n 19 python3 analyzer.py
+          env:
+            # Songs at a time on each server.
+            - {name: NUM_WORKERS, value: "1"}
+            - {name: BATCH_SIZE, value: "4"}
+            - {name: BASE_TRACK_TIMEOUT, value: "300"}
+            # Songs waiting their turn also count as "processing", so only give up after a day.
+            - {name: STALE_PROCESSING_MINUTES, value: "1440"}
+            - {name: DATABASE_URL, value: "postgresql://lidify:lidify@localhost:5432/lidify"}
+            - {name: REDIS_URL, value: "redis://localhost:6379"}
+            - {name: MUSIC_PATH, value: /music}
+          resources:
+            # A small request means every other app gets the processor first.
+            requests: {cpu: 20m, memory: 1Gi}
+            limits: {cpu: "2", memory: 4Gi}
+          volumeMounts:
+            - {name: media, mountPath: /music, subPath: music, readOnly: true}
+        # Makes Lidify's database look local, through an encrypted link that needs our certificate.
+        - name: link
+          image: nginxinc/nginx-unprivileged:1.31.7-alpine
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+          volumeMounts:
+            - {name: link, mountPath: /etc/nginx/nginx.conf, subPath: analyzer.conf}
+            - {name: certificate, mountPath: /certificate}
+      volumes:
+        - name: media
+          nfs: {server: 192.168.1.7, path: /}
+        - name: link
+          configMap: {name: lidify-link}
+        - name: certificate
+          secret: {secretName: lidify-link}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lidify-link
+spec:
+  selector: {app: lidify}
+  ports:
+    - {name: postgres, port: 15432}
+    - {name: redis, port: 16379}
+---
+# Lidify's database has a well-known password, so it only listens inside its own pod.
+# These rules let in whoever holds this certificate, and nobody else.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: lidify-link
+data:
+  lidify.conf: |
+    worker_processes 1;
+    error_log /dev/stderr warn;
+    pid /tmp/nginx.pid;
+    events {}
+    stream {
+      ssl_certificate /certificate/tls.crt;
+      ssl_certificate_key /certificate/tls.key;
+      ssl_client_certificate /certificate/ca.crt;
+      ssl_verify_client on;
+      proxy_timeout 1d;
+      server { listen 15432 ssl; proxy_pass 127.0.0.1:5432; }
+      server { listen 16379 ssl; proxy_pass 127.0.0.1:6379; }
+    }
+  analyzer.conf: |
+    worker_processes 1;
+    error_log /dev/stderr warn;
+    pid /tmp/nginx.pid;
+    events {}
+    stream {
+      proxy_ssl on;
+      proxy_ssl_certificate /certificate/tls.crt;
+      proxy_ssl_certificate_key /certificate/tls.key;
+      proxy_ssl_trusted_certificate /certificate/ca.crt;
+      proxy_ssl_verify on;
+      proxy_ssl_name lidify-link;
+      proxy_timeout 1d;
+      server { listen 127.0.0.1:5432; proxy_pass lidify-link:15432; }
+      server { listen 127.0.0.1:6379; proxy_pass lidify-link:16379; }
+    }
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: lidify-link-start
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: lidify-link-ca
+spec:
+  isCA: true
+  commonName: lidify-link-ca
+  secretName: lidify-link-ca
+  duration: 87600h
+  privateKey: {algorithm: ECDSA, size: 256}
+  issuerRef: {name: lidify-link-start}
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: lidify-link
+spec:
+  ca: {secretName: lidify-link-ca}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: lidify-link
+spec:
+  secretName: lidify-link
+  dnsNames: [lidify-link]
+  duration: 87000h
+  usages: [digital signature, server auth, client auth]
+  privateKey: {algorithm: ECDSA, size: 256}
+  issuerRef: {name: lidify-link}

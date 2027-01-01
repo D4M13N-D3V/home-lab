@@ -11,6 +11,8 @@ resources:
   - qbittorrent.yaml
   - lidarr.yaml
   - lidify.yaml
+  - lidify-analyzer.yaml
+  - music-info.yaml
   - readarr.yaml
   - kapowarr.yaml
   - autobrr.yaml
@@ -37,3 +39,7 @@ configMapGenerator:
     files: [kubeconfig=homarr-cluster.yaml, default.conf=homarr-proxy.conf]
   - name: lidify-gate
     files: [default.conf=lidify-gate.conf]
+  - name: lidify-fixes
+    files: [lidify-fixes.py]
+  - name: music-info
+    files: [music-info.py]

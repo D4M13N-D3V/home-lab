@@ -62,6 +62,15 @@ spec:
             - name: overrides
               mountPath: /app/backend/prisma/migrations/20260111000000_homelab_quality_profile/migration.sql
               subPath: quality-profile.sql
+            - {name: fixes, mountPath: /homelab}
+        # Lets the mood analysis on the other servers use the database. See lidify-analyzer.yaml.
+        - name: link
+          image: nginxinc/nginx-unprivileged:1.31.7-alpine
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+          volumeMounts:
+            - {name: link, mountPath: /etc/nginx/nginx.conf, subPath: lidify.conf}
+            - {name: certificate, mountPath: /certificate}
       volumes:
         - name: data
           persistentVolumeClaim: {claimName: lidify}
@@ -69,6 +78,12 @@ spec:
           nfs: {server: 192.168.1.7, path: /}
         - name: overrides
           configMap: {name: lidify}
+        - name: fixes
+          configMap: {name: lidify-fixes}
+        - name: link
+          configMap: {name: lidify-link}
+        - name: certificate
+          secret: {secretName: lidify-link}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -76,7 +91,7 @@ metadata:
   name: lidify
 data:
   zz-overrides.conf: |
-    # The mood analysis needs a processor feature (AVX) that these servers don't have.
+    # The mood analysis runs on all three servers instead. See lidify-analyzer.yaml.
     [program:audio-analyzer]
     autostart=false
     autorestart=false
@@ -84,6 +99,10 @@ data:
     # The database's password is the same in every copy of Lidify, so keep it inside this pod.
     [program:postgres]
     command=/usr/lib/postgresql/16/bin/postgres -D /data/postgres -c listen_addresses=localhost
+
+    # Repair a few bugs first. See lidify-fixes.py.
+    [program:backend]
+    command=/bin/bash -c "python3 /homelab/lidify-fixes.py; sleep 5 && cd /app/backend && npx tsx src/index.ts"
   # Lidify's own database setup forgets this column, and can't save its settings without it.
   quality-profile.sql: |
     ALTER TABLE "SystemSettings" ADD COLUMN IF NOT EXISTS "lidarrQualityProfileId" INTEGER;
