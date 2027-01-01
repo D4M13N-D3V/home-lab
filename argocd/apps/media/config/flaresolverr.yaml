@@ -34,18 +34,8 @@ spec:
             - {name: TZ, value: Etc/UTC}
           ports:
             - containerPort: 8191
-          startupProbe:
-            httpGet: {path: /ping, port: 8191}
-            periodSeconds: 5
-            failureThreshold: 60
-          readinessProbe:
-            httpGet: {path: /ping, port: 8191}
-            timeoutSeconds: 5
           resources:
             requests: {cpu: 100m, memory: 256Mi}
-          volumeMounts:
-            - {name: config, mountPath: /config}
-            - {name: media, mountPath: /media}
       volumes:
         - name: config
           persistentVolumeClaim: {claimName: flareresolverr}
