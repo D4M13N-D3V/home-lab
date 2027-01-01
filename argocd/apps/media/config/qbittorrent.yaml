@@ -25,6 +25,9 @@ spec:
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
+      # The VPN's firewall blocks the cluster's DNS, so don't look names up there.
+      dnsPolicy: None
+      dnsConfig: {nameservers: [1.1.1.1]}
       securityContext: {fsGroup: 1000, fsGroupChangePolicy: OnRootMismatch}
       initContainers:
         - name: first-settings
