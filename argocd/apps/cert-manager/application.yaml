@@ -1,0 +1,31 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cert-manager
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://charts.jetstack.io
+      chart: cert-manager
+      targetRevision: v1.22.0
+      helm:
+        valuesObject:
+          crds:
+            enabled: true
+          dns01RecursiveNameservers: 1.1.1.1:53,9.9.9.9:53
+          dns01RecursiveNameserversOnly: true
+    - repoURL: https://github.com/D4M13N-D3V/home-lab.git
+      targetRevision: main
+      path: argocd/apps/cert-manager/config
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cert-manager
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+      - SkipDryRunOnMissingResource=true
