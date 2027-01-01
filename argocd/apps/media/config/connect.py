@@ -206,8 +206,10 @@ def lidarr_notify_jellyfin(signed_in, key):
 def lidarr_album_folders():
     """Without this, every album lands loose in the artist's folder and Jellyfin mixes them up."""
     naming, _ = call("GET", f"{LIDARR}/config/naming", headers=ARR)
-    if not naming["renameTracks"]:
-        naming["renameTracks"] = True
+    discs = naming["multiDiscTrackFormat"].replace("{Medium Format} {medium:00}", "Disc {medium:00}")
+    if not naming["renameTracks"] or naming["multiDiscTrackFormat"] != discs:
+        # Jellyfin joins folders called "Disc 01" into one album, but not "12 Vinyl 01".
+        naming.update(renameTracks=True, multiDiscTrackFormat=discs)
         call("PUT", f"{LIDARR}/config/naming/{naming['id']}", naming, ARR)
         changed("Lidarr: a folder for each album")
 
