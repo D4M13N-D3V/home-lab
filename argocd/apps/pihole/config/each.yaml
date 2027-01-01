@@ -1,0 +1,30 @@
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: pihole-each
+spec:
+  entryPoints: [websecure]
+  routes:
+    - kind: Rule
+      match: Host(`pihole1.home.d4m13n.dev`)
+      services:
+        - {name: pihole1, port: 443, scheme: https, serversTransport: pihole}
+    - kind: Rule
+      match: Host(`pihole2.home.d4m13n.dev`)
+      services:
+        - {name: pihole2, port: 443, scheme: https, serversTransport: pihole}
+    - kind: Rule
+      match: Host(`pihole3.home.d4m13n.dev`)
+      services:
+        - {name: pihole3, port: 443, scheme: https, serversTransport: pihole}
+  tls: {}
+---
+apiVersion: externaldns.k8s.io/v1alpha1
+kind: DNSEndpoint
+metadata:
+  name: pihole-each
+spec:
+  endpoints:
+    - {dnsName: pihole1.home.d4m13n.dev, recordType: A, targets: [192.168.1.150]}
+    - {dnsName: pihole2.home.d4m13n.dev, recordType: A, targets: [192.168.1.150]}
+    - {dnsName: pihole3.home.d4m13n.dev, recordType: A, targets: [192.168.1.150]}

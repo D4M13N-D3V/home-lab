@@ -9,31 +9,100 @@ apiVersion: v1
 kind: Service
 metadata:
   name: pihole1
-  annotations:
-    traefik.ingress.kubernetes.io/service.serversscheme: https
-    traefik.ingress.kubernetes.io/service.serverstransport: pihole-pihole@kubernetescrd
 spec:
   type: ExternalName
   externalName: 192.168.1.2
   ports:
     - port: 443
 ---
-apiVersion: networking.k8s.io/v1
-kind: Ingress
+apiVersion: v1
+kind: Service
 metadata:
-  name: pihole1
-  annotations:
-    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+  name: pihole2
 spec:
-  ingressClassName: traefik
-  rules:
-    - host: pihole.home.d4m13n.dev
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: pihole1
-                port:
-                  number: 443
+  type: ExternalName
+  externalName: 192.168.1.3
+  ports:
+    - port: 443
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pihole3
+spec:
+  type: ExternalName
+  externalName: 192.168.1.4
+  ports:
+    - port: 443
+---
+apiVersion: traefik.io/v1alpha1
+kind: TraefikService
+metadata:
+  name: pihole
+spec:
+  failover:
+    service:
+      name: pihole1
+      port: 443
+      scheme: https
+      serversTransport: pihole
+      healthCheck:
+        path: /api/info/login
+        interval: 10s
+        timeout: 3s
+    errors:
+      status: ["502-504"]
+      maxRequestBodyBytes: 10485760
+    fallback:
+      name: pihole-backups
+      kind: TraefikService
+---
+apiVersion: traefik.io/v1alpha1
+kind: TraefikService
+metadata:
+  name: pihole-backups
+spec:
+  failover:
+    service:
+      name: pihole2
+      port: 443
+      scheme: https
+      serversTransport: pihole
+      healthCheck:
+        path: /api/info/login
+        interval: 10s
+        timeout: 3s
+    errors:
+      status: ["502-504"]
+      maxRequestBodyBytes: 10485760
+    fallback:
+      name: pihole3
+      port: 443
+      scheme: https
+      serversTransport: pihole
+      healthCheck:
+        path: /api/info/login
+        interval: 10s
+        timeout: 3s
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: pihole
+spec:
+  entryPoints: [websecure]
+  routes:
+    - kind: Rule
+      match: Host(`pihole.home.d4m13n.dev`)
+      services:
+        - name: pihole
+          kind: TraefikService
+  tls: {}
+---
+apiVersion: externaldns.k8s.io/v1alpha1
+kind: DNSEndpoint
+metadata:
+  name: pihole
+spec:
+  endpoints:
+    - {dnsName: pihole.home.d4m13n.dev, recordType: A, targets: [192.168.1.150]}

@@ -35,6 +35,8 @@ spec:
             defaultCertificate:
               secretName: home-tls
         providers:
+          kubernetesCRD:
+            allowExternalNameServices: true
           kubernetesIngress:
             allowExternalNameServices: true
   destination:
