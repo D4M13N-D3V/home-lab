@@ -177,6 +177,41 @@ def arr_notify_jellyfin(name, api, triggers, key):
         "host": "jellyfin", "port": 8096, "apiKey": key, "updateLibrary": True, "notify": False}, triggers)
 
 
+def lidarr_notify_jellyfin(signed_in, key):
+    """Lidarr's own Jellyfin link uses an address that Jellyfin 12 removed, so use a webhook."""
+    name = "Jellyfin music"
+    existing, _ = call("GET", f"{LIDARR}/notification", headers=ARR)
+    for item in existing:
+        if item["implementation"] == "MediaBrowser":
+            call("DELETE", f"{LIDARR}/notification/{item['id']}", headers=ARR)
+            changed("Lidarr: removed the old Jellyfin link")
+    if any(item["name"] == name for item in existing):
+        return
+    folders, _ = call("GET", f"{JELLYFIN}/Library/VirtualFolders", headers=signed_in)
+    music = next(folder["ItemId"] for folder in folders if folder["Name"] == "Music")
+    templates, _ = call("GET", f"{LIDARR}/notification/schema", headers=ARR)
+    item = next(t for t in templates if t["implementation"] == "Webhook")
+    item.pop("presets", None)
+    values = {"url": f"{JELLYFIN}/Items/{music}/Refresh?Recursive=true", "method": 1,
+              "headers": [{"key": "Authorization", "value": f'MediaBrowser Token="{key}"'}]}
+    for field in item["fields"]:
+        if field["name"] in values:
+            field["value"] = values[field["name"]]
+    item.update(name=name, onReleaseImport=True, onUpgrade=True, onRename=True,
+                onAlbumDelete=True, onArtistDelete=True)
+    call("POST", f"{LIDARR}/notification", item, ARR)
+    changed("Lidarr: Jellyfin webhook")
+
+
+def lidarr_album_folders():
+    """Without this, every album lands loose in the artist's folder and Jellyfin mixes them up."""
+    naming, _ = call("GET", f"{LIDARR}/config/naming", headers=ARR)
+    if not naming["renameTracks"]:
+        naming["renameTracks"] = True
+        call("PUT", f"{LIDARR}/config/naming/{naming['id']}", naming, ARR)
+        changed("Lidarr: a folder for each album")
+
+
 def seerr():
     wait_for(f"{SEERR}/settings/public")
     public, _ = call("GET", f"{SEERR}/settings/public")
@@ -342,7 +377,8 @@ def lidify():
     wait_for(f"{url}/health")
     status, _ = call("GET", f"{url}/onboarding/status")
     new = not status["hasAccount"]
-    if not new and has(LIDARR, "notification", "Webhook"):
+    notices, _ = call("GET", f"{LIDARR}/notification", headers=ARR)
+    if not new and any(n["name"] == "Lidify" for n in notices):
         return
     answer, _ = call("POST", f"{url}/onboarding/register" if new else f"{url}/auth/login",
                      {"username": USER, "password": PASSWORD})
@@ -369,6 +405,7 @@ def arrs():
         arr_add("Prowlarr", PROWLARR, "applications", name, name, {
             "prowlarrUrl": "http://prowlarr:9696", "baseUrl": f"http://{name.lower()}:{port}",
             "apiKey": KEY}, {"syncLevel": "fullSync"})
+    lidarr_album_folders()
 
 
 def jellyfin_links():
@@ -377,15 +414,18 @@ def jellyfin_links():
         ("Radarr", RADARR, {"onDownload": True, "onUpgrade": True, "onRename": True,
                             "onMovieDelete": True, "onMovieFileDelete": True}),
         ("Sonarr", SONARR, {"onDownload": True, "onUpgrade": True, "onRename": True,
-                            "onSeriesDelete": True, "onEpisodeFileDelete": True}),
-        ("Lidarr", LIDARR, {"onReleaseImport": True, "onUpgrade": True, "onRename": True}))
-    if all(has(api, "notification", "MediaBrowser") for _, api, _ in wanted):
+                            "onSeriesDelete": True, "onEpisodeFileDelete": True}))
+    notices, _ = call("GET", f"{LIDARR}/notification", headers=ARR)
+    lidarr_ready = (any(n["name"] == "Jellyfin music" for n in notices)
+                    and not any(n["implementation"] == "MediaBrowser" for n in notices))
+    if lidarr_ready and all(has(api, "notification", "MediaBrowser") for _, api, _ in wanted):
         return
     signed_in = jellyfin_session()
     jellyfin_libraries(signed_in)
     key = jellyfin_key(signed_in, "Radarr and Sonarr")
     for name, api, triggers in wanted:
         arr_notify_jellyfin(name, api, triggers, key)
+    lidarr_notify_jellyfin(signed_in, key)
 
 
 def downloads():
