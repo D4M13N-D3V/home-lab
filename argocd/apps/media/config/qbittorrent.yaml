@@ -59,10 +59,13 @@ spec:
             - {name: VPN_PORT_FORWARDING, value: "on"}
             - {name: FIREWALL_INPUT_PORTS, value: "8080"}
             # Proton picks the port that others connect to, so pass it on to qBittorrent.
+            # Turning DHT off and on makes it look for other people again on the new port.
             - name: VPN_PORT_FORWARDING_UP_COMMAND
               value: >-
                 /bin/sh -c 'wget -O- -nv --retry-connrefused --post-data
-                "json={\"listen_port\":{{PORT}},\"current_network_interface\":\"{{VPN_INTERFACE}}\",\"random_port\":false,\"upnp\":false}"
+                "json={\"listen_port\":{{PORT}},\"current_network_interface\":\"{{VPN_INTERFACE}}\",\"random_port\":false,\"upnp\":false,\"dht\":false}"
+                http://127.0.0.1:8080/api/v2/app/setPreferences; sleep 2;
+                wget -O- -nv --post-data "json={\"dht\":true}"
                 http://127.0.0.1:8080/api/v2/app/setPreferences'
             - name: VPN_PORT_FORWARDING_DOWN_COMMAND
               value: >-
