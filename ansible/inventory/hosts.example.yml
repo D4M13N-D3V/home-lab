@@ -1,0 +1,34 @@
+---
+# Copy to hosts.yml and replace the placeholder values.
+# Keep the names node1, node2, pihole1 and so on: the playbooks use them.
+all:
+  children:
+    proxmox:
+      hosts:
+        node1:
+          ansible_host: 192.0.2.11
+        node2:
+          ansible_host: 192.0.2.12
+        node3:
+          ansible_host: 192.0.2.13
+      vars:
+        ansible_user: root
+        ansible_ssh_private_key_file: ~/.ssh/homelab_proxmox
+    pihole:
+      hosts:
+        pihole1:
+          ansible_host: 192.0.2.21
+        pihole2:
+          ansible_host: 192.0.2.22
+        pihole3:
+          ansible_host: 192.0.2.23
+      vars:
+        ansible_user: your_user # the username set in terraform/pihole.tf
+        ansible_ssh_private_key_file: ~/.ssh/homelab_proxmox
+    infisical:
+      hosts:
+        infisical1:
+          ansible_host: 192.0.2.31
+      vars:
+        ansible_user: root
+        ansible_ssh_private_key_file: ~/.ssh/homelab_proxmox

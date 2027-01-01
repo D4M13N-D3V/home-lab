@@ -1,5 +1,6 @@
 # Real inventory (hosts.example.yml is the committed template)
 ansible/inventory/*
+!ansible/inventory/hosts.example.yml
 
 # Private keys and certificates
 *.pem

@@ -1,51 +1,108 @@
 # home-lab
 
-My entire homelab as infrastructure as code: Terraform to create the virtual
-machines and the Talos Kubernetes cluster, Ansible to configure the machines
-around it, and Argo CD manifests for what runs on it.
+My homelab, kept as code. Three Proxmox servers at home run a Kubernetes cluster
+and the network services around it, and nearly everything about them is defined
+in this repository: Terraform creates the machines, Ansible configures them, and
+Argo CD deploys what runs on the cluster.
 
-> **Status:** starting layout only. There is no working Terraform, playbook
-> or manifest yet.
+**Documentation**
 
-**[Read the plan](docs/plan.md)** for the design, network diagram and open
-questions.
+- **[Architecture](docs/architecture.md):** how it is laid out and why, with
+  diagrams of the network, the cluster, DNS and secrets.
+- **[Runbook](docs/runbook.md):** how I build it from empty servers, run it day
+  to day, and recover it when something breaks.
 
-## Layout
+## Overview
 
-| Path | Purpose |
-| --- | --- |
-| `docs/` | The [homelab plan](docs/plan.md). |
-| `terraform/` | Virtual machines on Proxmox, and the Talos cluster on them. |
-| `ansible/inventory/` | Which hosts Ansible manages. The real inventory is kept out of git. |
-| `ansible/playbooks/` | Playbooks that configure the Proxmox hosts and the Pi-holes. |
-| `ansible/roles/` | Reusable roles used by the playbooks. |
-| `argocd/bootstrap/` | Manifests that install Argo CD and point it at this repository. |
-| `argocd/apps/` | One folder per application that Argo CD deploys. |
+```mermaid
+flowchart LR
+    device["Device at home or on Tailscale"]
 
-## How it fits together
+    subgraph proxmox["Three-server Proxmox cluster"]
+        pihole["3 Pi-holes"]
+        infisical["Infisical"]
 
-1. Ansible configures the three Proxmox hosts.
-2. Terraform creates the virtual machines on Proxmox and bootstraps the Talos
-   Kubernetes cluster. Talos has no SSH, so Ansible does not manage it.
-3. Ansible sets up the two Pi-holes, which run outside Kubernetes.
-4. The bootstrap manifests install Argo CD.
-5. Argo CD keeps the applications in `argocd/apps/` in sync with `main`.
+        subgraph k8s["Talos Kubernetes: 3 control planes, 9 workers"]
+            traefik["Traefik"]
+            apps["Apps"]
+            longhorn["Longhorn storage"]
+            argocd["Argo CD"]
+        end
+    end
 
-## Getting started
+    github["This repository"]
 
-Create your local inventory from the example, then fill in the real addresses:
-
-```bash
-cp ansible/inventory/hosts.example.yml ansible/inventory/hosts.yml
+    device -->|"1. looks up a name"| pihole
+    device -->|"2. opens it over HTTPS"| traefik
+    traefik --> apps --> longhorn
+    github -->|"watched by"| argocd -->|deploys| apps
+    infisical -->|secrets| apps
 ```
 
-Run Ansible from the `ansible/` folder so that it picks up `ansible.cfg`.
+## What runs here
+
+| Area | Software | Where |
+| --- | --- | --- |
+| Virtualisation | [Proxmox VE](https://www.proxmox.com/en/products/proxmox-virtual-environment/overview) 9 | Three servers in one cluster |
+| Kubernetes | [Talos Linux](https://www.talos.dev/) | 12 VMs, four on each server |
+| Deployment | [Argo CD](https://argo-cd.readthedocs.io/) | Kubernetes |
+| Storage | [Longhorn](https://longhorn.io/), two copies on different servers | Kubernetes |
+| Load balancing | [MetalLB](https://metallb.io/) | Kubernetes |
+| Reverse proxy | [Traefik](https://traefik.io/traefik) | Kubernetes |
+| Certificates | [cert-manager](https://cert-manager.io/) with a Let's Encrypt wildcard | Kubernetes |
+| DNS and ad blocking | [Pi-hole](https://pi-hole.net/), kept in step by [nebula-sync](https://github.com/lovelaze/nebula-sync) | Three VMs, one on each server |
+| DNS records | [ExternalDNS](https://kubernetes-sigs.github.io/external-dns/) | Kubernetes |
+| Secrets | [Infisical](https://infisical.com/), delivered by [External Secrets](https://external-secrets.io/) | A container, and Kubernetes |
+| Remote access | [Tailscale](https://tailscale.com/) | The servers and the Pi-holes |
+
+Nothing is open to the internet. The web pages live under `home.d4m13n.dev`, and
+those names only resolve on my own network.
+
+## How it is built
+
+1. **Ansible** prepares the three Proxmox servers.
+2. **Terraform** creates the virtual machines, turns the Talos ones into a
+   Kubernetes cluster and installs Argo CD.
+3. **Ansible** configures what runs outside Kubernetes: the Pi-holes, Infisical
+   and Tailscale.
+4. **Argo CD** deploys everything in `argocd/apps/` and keeps it matching `main`.
+
+After that, changing an app means pushing a commit.
+
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| [`docs/`](docs) | The architecture and the runbook |
+| [`terraform/`](terraform) | Virtual machines, the Talos cluster and the Argo CD install |
+| [`ansible/`](ansible) | Playbooks and roles for the servers, Pi-holes, Infisical and Tailscale |
+| [`argocd/apps/`](argocd/apps) | One folder for each application on the cluster |
+| [`scripts/`](scripts) | `setup-mac.sh` checks a Mac for the tools and secrets this needs. `env.sh` loads the environment variables |
+
+## What's next
+
+1. Monitoring and alerts with ntfy, Beszel and Uptime Kuma
+2. A SeaweedFS storage server
+3. An OPNsense firewall in front of the home network
+4. Apps: a blog, a portfolio, Gitea with its own runners, and demos of my projects
+5. Prometheus and Grafana
+
+Automatic backups of the cluster are also still missing. The
+[architecture page](docs/architecture.md#known-gaps) lists the other gaps.
+
+## Using it yourself
+
+This is built around my own hardware and network, so treat it as a reference
+rather than something to run unchanged. The
+[runbook](docs/runbook.md#settings-in-the-code) lists what would need changing.
+On a Mac, this shows what is missing without changing anything:
+
+```bash
+scripts/setup-mac.sh --check
+```
 
 ## Secrets
 
-This repository is public. Never commit passwords, tokens, private keys,
-kubeconfigs, Terraform state or real `.tfvars` files. Terraform state can hold
-secrets in plain text, even for values marked sensitive. Do commit
-`.terraform.lock.hcl`, which pins provider versions. `.gitignore` covers the common file names, but
-it cannot catch a secret pasted into an ordinary YAML file, so check
-`git diff --staged` before each commit.
+No passwords, tokens or private keys belong in this repository. They live in
+Infisical, or in my Mac's Keychain for the few that are needed before Infisical
+exists. Terraform state holds the cluster's keys, so it stays out of Git too.
