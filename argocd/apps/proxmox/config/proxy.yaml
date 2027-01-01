@@ -1,0 +1,110 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: proxmox-ca
+data:
+  ca.crt: |
+    -----BEGIN CERTIFICATE-----
+    MIIFzTCCA7WgAwIBAgIURfdtAtqp1wCPO/58TUn+RadaKeowDQYJKoZIhvcNAQEL
+    BQAwdjEkMCIGA1UEAwwbUHJveG1veCBWaXJ0dWFsIEVudmlyb25tZW50MS0wKwYD
+    VQQLDCQ0ZWU4MWY2Zi0yMTYxLTQwZjAtYmM5NC01NzU1Yzk3M2U0NjcxHzAdBgNV
+    BAoMFlBWRSBDbHVzdGVyIE1hbmFnZXIgQ0EwHhcNMjQwMjAyMTcxNTE1WhcNMzQw
+    MTMwMTcxNTE1WjB2MSQwIgYDVQQDDBtQcm94bW94IFZpcnR1YWwgRW52aXJvbm1l
+    bnQxLTArBgNVBAsMJDRlZTgxZjZmLTIxNjEtNDBmMC1iYzk0LTU3NTVjOTczZTQ2
+    NzEfMB0GA1UECgwWUFZFIENsdXN0ZXIgTWFuYWdlciBDQTCCAiIwDQYJKoZIhvcN
+    AQEBBQADggIPADCCAgoCggIBAKCYRoVuWX1K1EUlelaGJu4kY/NtWOMOWWXMCMPz
+    6ZubtkaX65CdY1NXVW0yFv3Yz4fM/tT/wTwNRLTSJtQeyf5mV8gMwZbiEvSh7xcb
+    7JwyTey0i8kHtZeFxhUPWlG2uxVb5n4z8Lc8WdwzZedhY3BkHLExR/xFPcITv+bm
+    y8zSd6sZWsWC/31M+Y+sRIJiA6p+cS40dKRCrmxbDRGVFaaTR3J7y9d+jX9ddak/
+    hW8QsBnHhLjXLxpJyty1PdxnQm9B80hY0Jx49Um4Yyqco9h5DVu6BPSRafItkFWq
+    eg1LXz4knutkwYQF3fs68e4SeJtHAMlyg2fJAmwCF9GQa21JEAVBbim6setv2NTe
+    qOeme+65myOKkMrLwuOdr5s21vkDsArZnBffGufzKOtpFFNM1pchPpSUl0nxMHSG
+    sV/NaqUCS14uPM0yAf/aMFn9ikDCD/AWZvC6kWj6kbqOnO0eU1TZ2K+mfJdK6GLM
+    BjUjHs3wKSWWO3TslR2dmVKDB5p4tPflGy6N0EO/Ktjz3oI6ToxADbKZ4MXFUFRJ
+    ee5s8Wjmi8ztbnYcK0CdSwuOlK173/GWfB0NpVQLzmZNRZfyKGZVj6SQF/snoz1n
+    3Z3Wame2tb0AdvtKrbbhihVzp+HG6fp+hUfQ3zy64Xd3YpRk0+1EVlocKZowzvTj
+    ShWZAgMBAAGjUzBRMB0GA1UdDgQWBBRbp5z6+G0+dvYTXfb9fiFR7CF/0DAfBgNV
+    HSMEGDAWgBRbp5z6+G0+dvYTXfb9fiFR7CF/0DAPBgNVHRMBAf8EBTADAQH/MA0G
+    CSqGSIb3DQEBCwUAA4ICAQAx4+LDFVhswbVzFjA+W8HNfd93QEy0J1d+W2nY2Mt3
+    z00pak7lIIBRscV5ahjxOJwqG/dBv4iM1FSn/jYNSR3fEm57F0B/Qit99iXEIflm
+    sNwxfC5ieBhhjvAotbHElXsCBOsxXuo69FrWvLS8LP6gLINU0KgP9IKvxD8TcIFa
+    2y0CMYr5TQ1fkY24LE02+CCv4M18ZGi5fH7vSC7Uodd5N0Y8LITZ4LNtSmCeDWJC
+    vsT+TqdgP3nQ3otdciSx5Gag3gVsm7jnghs2EFNXD28wpfiP8pPumihj+Iu86b9h
+    MC5RF4WmXb4u3XURldiwUTYtn1IuP5KZyM/MsUOIBk8cPMz+vc3/Vf4b1W4Z03Lq
+    RzqQaYVRdiVx7hhR3W1BhZ42ZwCrJbqBZbydZZzUpHuVw4/Kf7YYT3IGaJWtbPy/
+    59c1GpsM1RSnf7vJfSAhSuy+5VWh6d9cXAC7vegHsjUKFSVUT2wEQmlM9iXcyufD
+    02ShrBvuSLExp8Cv9Oxc1UySnulkaZIkqcVNN/pP0MXSPDXQmnOYBhtPYi5ZNd8E
+    DSPjjfxhLmvxOLPuBktcwAU0+fadUE9DWjQDj28TMooSoyPvsT9GUlCCk0oMHiMg
+    tCbXEiRzShRRH0TW7efGB5V22c1j/H2A3BlA2aszv5GKXblZkdHqxEKzTrnylrS3
+    tA==
+    -----END CERTIFICATE-----
+---
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: proxmox
+spec:
+  rootCAs:
+    - configMap: proxmox-ca
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: medusa
+spec:
+  type: ExternalName
+  externalName: 192.168.1.117
+  ports:
+    - port: 8006
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: apollo
+spec:
+  type: ExternalName
+  externalName: 192.168.1.127
+  ports:
+    - port: 8006
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: iris
+spec:
+  type: ExternalName
+  externalName: 192.168.1.181
+  ports:
+    - port: 8006
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: proxmox
+spec:
+  entryPoints: [websecure]
+  routes:
+    - kind: Rule
+      match: Host(`proxmox.home.d4m13n.dev`) || Host(`proxmox-medusa.home.d4m13n.dev`)
+      services:
+        - {name: medusa, port: 8006, scheme: https, serversTransport: proxmox}
+    - kind: Rule
+      match: Host(`proxmox-apollo.home.d4m13n.dev`)
+      services:
+        - {name: apollo, port: 8006, scheme: https, serversTransport: proxmox}
+    - kind: Rule
+      match: Host(`proxmox-iris.home.d4m13n.dev`)
+      services:
+        - {name: iris, port: 8006, scheme: https, serversTransport: proxmox}
+  tls: {}
+---
+apiVersion: externaldns.k8s.io/v1alpha1
+kind: DNSEndpoint
+metadata:
+  name: proxmox
+spec:
+  endpoints:
+    - {dnsName: proxmox.home.d4m13n.dev, recordType: A, targets: [192.168.1.150]}
+    - {dnsName: proxmox-medusa.home.d4m13n.dev, recordType: A, targets: [192.168.1.150]}
+    - {dnsName: proxmox-apollo.home.d4m13n.dev, recordType: A, targets: [192.168.1.150]}
+    - {dnsName: proxmox-iris.home.d4m13n.dev, recordType: A, targets: [192.168.1.150]}
