@@ -41,7 +41,6 @@ flowchart TB
         a1["Control plane 1"]
         a2["Workers 1, 2, 3"]
         a3["pihole3"]
-        a4["Firewall"]
     end
     subgraph n2["Node 2"]
         b1["Control plane 2"]
@@ -53,6 +52,7 @@ flowchart TB
         c2["Workers 7, 8, 9"]
         c3["pihole2"]
         c4["Infisical"]
+        c5["Firewall"]
     end
 ```
 
@@ -213,15 +213,18 @@ backups come before anything that is.
 
 ## The firewall
 
-An OPNsense VM on node 1, made to sit between the fiber connection and the Google
+An OPNsense VM on node 3, made to sit between the fiber connection and the Google
 Fiber router. It is built and tested, but **the cables haven't been moved yet**, so
 the connection still goes straight to the router.
+
+It's on node 3 because that server has four network ports and enough memory for all
+its VMs at once. Node 1 has the ports but not the memory.
 
 ```mermaid
 flowchart TD
     fiber["Fiber handoff"]
 
-    subgraph node1["Node 1"]
+    subgraph node3["Node 3"]
         p2["Port 2"]
         fw["OPNsense VM"]
         p3["Port 3"]
@@ -234,15 +237,15 @@ flowchart TD
 
     router["Google Fiber router"]
     switch["Switch"]
+    node1["Node 1"]
     node2["Node 2"]
-    node3["Node 3"]
 
     fiber --> p2
     p3 -->|"router WAN port"| router
     router -->|"router LAN port"| switch
     switch --- p1
+    switch --- node1
     switch --- node2
-    switch --- node3
     wifi["Wi-Fi and home devices"] --- router
 ```
 
@@ -262,7 +265,7 @@ connect directly through two layers of NAT otherwise.
 
 What this layout costs:
 
-- **Node 1 becomes a single point of failure for the internet.** The way back is
+- **Node 3 becomes a single point of failure for the internet.** The way back is
   to move the fiber cable to the Google router again. The home network keeps
   working in the meantime.
 - **There are two layers of NAT,** so a port forward would have to be set up on
@@ -273,5 +276,5 @@ What this layout costs:
 - **Speed tops out at about 1 Gbit/s,** the limit of the servers' network ports.
 
 The fiber handoff is an Ethernet connection. What isn't known yet is whether the line
-needs VLAN 2, as Google Fiber's used to. `firewall-vlan` on node 1 switches that on
+needs VLAN 2, as Google Fiber's used to. `firewall-vlan` on node 3 switches that on
 or off without internet.

@@ -500,8 +500,8 @@ The key is only used when a machine joins, so adding one later needs a new key.
 
 ## 10. Set up the firewall
 
-It uses ports 2 and 3 on node 1, which must be free. Set `firewall` in
-`terraform.tfvars`, and `firewall_id` and `firewall_address` under `node1` in the
+It uses ports 2 and 3 on node 3, which must be free. That server needs about 4 GB of memory to spare. Set `firewall` in
+`terraform.tfvars`, and `firewall_id` and `firewall_address` under `node3` in the
 inventory.
 
 Make a password for its web page:
@@ -534,15 +534,15 @@ Its web page is at its address on the home network, with the user `root`. Nothin
 goes through the firewall until the cables are moved:
 
 1. Turn off the fiber box.
-2. Move its cable from the router's WAN port to port 2 on node 1.
-3. Connect port 3 on node 1 to the router's WAN port.
+2. Move its cable from the router's WAN port to port 2 on node 3.
+3. Connect port 3 on node 3 to the router's WAN port.
 4. Turn the fiber box on, wait 2 minutes, then restart the router.
 
 **To undo it,** move the fiber box's cable back to the router's WAN port and restart
 both. No settings need changing.
 
 If the firewall's **Internet** interface gets no address, the line may need VLAN 2.
-On node 1, run `firewall-vlan internet on`. If that interface is fine but the router
+On node 3, run `firewall-vlan internet on`. If that interface is fine but the router
 isn't, try `firewall-vlan router on`.
 
 ## Everyday jobs

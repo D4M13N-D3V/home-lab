@@ -7,12 +7,12 @@ all:
       hosts:
         node1:
           ansible_host: 192.0.2.11
-          firewall_id: 115 # the same number as in terraform.tfvars
-          firewall_address: 192.0.2.35
         node2:
           ansible_host: 192.0.2.12
         node3:
           ansible_host: 192.0.2.13
+          firewall_id: 115 # the same number as in terraform.tfvars
+          firewall_address: 192.0.2.35
       vars:
         ansible_user: root
         ansible_ssh_private_key_file: ~/.ssh/homelab_proxmox

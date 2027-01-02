@@ -35,4 +35,4 @@ talos_nodes = {
 
 monitor     = { node = "proxmox-node-2", id = 121, address = "192.0.2.32" }
 file_server = { node = "proxmox-node-2", id = 122, address = "192.0.2.33" }
-firewall    = { node = "proxmox-node-1", id = 115 }
+firewall    = { node = "proxmox-node-3", id = 115 }

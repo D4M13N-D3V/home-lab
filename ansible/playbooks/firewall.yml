@@ -1,7 +1,7 @@
 # The OPNsense firewall VM. Run it with "--tags host" before Terraform creates the VM,
 # and without tags afterwards.
-- name: Set up the firewall on node 1
-  hosts: node1
+- name: Set up the firewall on node 3
+  hosts: node3
   gather_facts: false
   vars:
     firewall_password_hash: "{{ lookup('ansible.builtin.pipe', \"security find-generic-password -s homelab-firewall -a root -w | htpasswd -niBC 10 root | cut -d: -f2\") }}"
