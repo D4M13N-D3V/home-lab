@@ -471,6 +471,8 @@ def usenet():
         for name, api in (("Radarr", RADARR), ("Sonarr", SONARR), ("Lidarr", LIDARR), ("Readarr", READARR)):
             prefer_usenet(name, api)
             allow_usenet(name, api, working)
+        for name, api in (("Radarr", RADARR), ("Sonarr", SONARR)):
+            replace_small_copies(name, api)
     else:
         print(f"Usenet isn't in use yet. News server: {news}, search site: {search}")
 
@@ -565,6 +567,37 @@ def prefer_usenet(name, api):
         delay.update(preferredProtocol="usenet", torrentDelay=minutes)
     call("PUT", f"{api}/delayprofile/{delay['id']}", delay, ARR)
     changed(f"{name}: Usenet first")
+
+
+def replace_small_copies(name, api):
+    """Some groups squeeze a movie until it's small. Take those only when there's nothing else,
+    and swap them for a normal copy when one turns up. The old file stays until then."""
+    label = "Small copy"
+    formats, _ = call("GET", f"{api}/customformat", headers=ARR)
+    if any(item["name"] == label for item in formats):
+        return
+    # Keep replaced files for a week, in case the new one turns out worse.
+    files, _ = call("GET", f"{api}/config/mediamanagement", headers=ARR)
+    if not files["recycleBin"]:
+        files.update(recycleBin=f"/media/downloads/replaced/{name.lower()}", recycleBinCleanupDays=7)
+        call("PUT", f"{api}/config/mediamanagement/{files['id']}", files, ARR)
+    templates, _ = call("GET", f"{api}/customformat/schema", headers=ARR)
+    group = next(t for t in templates if t["implementation"] == "ReleaseGroupSpecification")
+    group.pop("presets", None)
+    group.update(name="Release group", negate=False, required=True)
+    group["fields"][0]["value"] = "^(YTS|YIFY|PSA|GalaxyRG|MeGusta)"
+    small, _ = call("POST", f"{api}/customformat", {
+        "name": label, "includeCustomFormatWhenRenaming": False, "specifications": [group]}, ARR)
+    profiles, _ = call("GET", f"{api}/qualityprofile", headers=ARR)
+    for profile in profiles:
+        if profile["name"] == "HD-1080p":
+            for item in profile["formatItems"]:
+                if item["format"] == small["id"]:
+                    item["score"] = -100
+            # Anything that isn't a small copy scores 0, which is good enough to stop looking.
+            profile.update(upgradeAllowed=True, minFormatScore=-100, cutoffFormatScore=0)
+            call("PUT", f"{api}/qualityprofile/{profile['id']}", profile, ARR)
+    changed(f"{name}: swap small copies for better ones")
 
 
 def group_qualities(profile):
