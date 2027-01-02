@@ -55,7 +55,6 @@ flowchart LR
 | Secrets | [Infisical](https://infisical.com/), delivered by [External Secrets](https://external-secrets.io/) | A container, and Kubernetes |
 | Media | [Jellyfin](https://jellyfin.org/) and the apps around it, in [`argocd/apps/media`](argocd/apps/media) | Kubernetes, with the files on a file server |
 | Chat | [The Lounge](https://thelounge.chat/), an IRC client that stays connected | Kubernetes |
-| AI chat | [openset-llm](https://github.com/opensetlabs/openset-llm), a small model running on the processors | Kubernetes |
 | Public access | [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/) | Kubernetes |
 | Remote access | [Tailscale](https://tailscale.com/) | Every machine except the Talos VMs |
 
