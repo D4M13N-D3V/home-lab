@@ -318,6 +318,17 @@ def new_books():
         if library["Name"] in folders:
             call("POST", f"{JELLYFIN}/Items/{library['ItemId']}/Refresh?Recursive=true", headers=signed_in)
             print(f"Jellyfin is looking for new files in {library['Name']}")
+    # That scan doesn't make covers, so ask for the missing ones.
+    time.sleep(20)
+    for library in libraries:
+        if library["Name"] in folders:
+            query = f"ParentId={library['ItemId']}&Recursive=true&IncludeItemTypes=Book"
+            books, _ = call("GET", f"{JELLYFIN}/Items?{query}", headers=signed_in)
+            bare = [book["Id"] for book in books["Items"] if not book.get("ImageTags")]
+            for book in bare:
+                call("POST", f"{JELLYFIN}/Items/{book}/Refresh?MetadataRefreshMode=FullRefresh"
+                     "&ImageRefreshMode=FullRefresh", headers=signed_in)
+            print(f"{library['Name']}: asked for {len(bare)} covers")
 
 
 def autobrr():
