@@ -282,12 +282,42 @@ def kapowarr():
         call("POST", f"{url}/rootfolder?{key}", {"folder": "/media/comics"})
         call("PUT", f"{url}/settings?{key}", {"auth_username": USER, "auth_password": PASSWORD})
         changed("Kapowarr")
+    settings, _ = call("GET", f"{url}/settings?{key}")
+    if settings["result"]["file_naming"] == "{series_name} ({year}) Volume {volume_number} Issue {issue_number}":
+        # Jellyfin only shows what comes before the year, so every issue had the same name.
+        call("PUT", f"{url}/settings?{key}", {
+            "file_naming": "{series_name} - Issue {issue_number} ({year})",
+            "file_naming_empty": "{series_name} - Issue {issue_number} ({year})",
+            "file_naming_special_version": "{series_name} - {special_version} ({year})",
+            "file_naming_vai": "{series_name} - Volume {issue_number} ({year})"})
+        changed("Kapowarr: issue names")
     clients, _ = call("GET", f"{url}/externalclients?{key}")
     if not clients["result"] and running("http://qbittorrent:8080/"):
         call("POST", f"{url}/externalclients?{key}", {
             "download_type": 2, "client_type": "qBittorrent", "title": "qBittorrent", "enabled": True,
             "base_url": "http://qbittorrent:8080", "username": USER, "password": PASSWORD})
         changed("Kapowarr: qBittorrent")
+
+
+def new_books():
+    """Kapowarr and Readarr can't tell Jellyfin about new files, so look for them here."""
+    now = time.time()
+    folders = []
+    for name, path in (("Comics", "/media/comics"), ("Books", "/media/books")):
+        changes = [os.stat(folder).st_ctime for folder, _, _ in os.walk(path)]
+        changes += [os.stat(os.path.join(folder, file)).st_ctime for folder, _, files in os.walk(path) for file in files]
+        latest = now - max(changes, default=0)
+        # Skip what's still being copied. This runs every 10 minutes, so look back further than that.
+        if 60 < latest < 25 * 60:
+            folders.append(name)
+    if not folders:
+        return
+    signed_in = jellyfin_session()
+    libraries, _ = call("GET", f"{JELLYFIN}/Library/VirtualFolders", headers=signed_in)
+    for library in libraries:
+        if library["Name"] in folders:
+            call("POST", f"{JELLYFIN}/Items/{library['ItemId']}/Refresh?Recursive=true", headers=signed_in)
+            print(f"Jellyfin is looking for new files in {library['Name']}")
 
 
 def autobrr():
@@ -628,7 +658,7 @@ def group_qualities(profile):
 
 def main():
     failed = []
-    for step in (arrs, jellyfin_links, seerr, bazarr, downloads, usenet, kapowarr, autobrr, jellystat,
+    for step in (arrs, jellyfin_links, seerr, bazarr, downloads, usenet, kapowarr, new_books, autobrr, jellystat,
                  dispatcharr, profilarr, tdarr, lidify):
         try:
             step()

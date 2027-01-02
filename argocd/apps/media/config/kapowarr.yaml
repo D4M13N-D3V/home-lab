@@ -28,6 +28,12 @@ spec:
       containers:
         - name: kapowarr
           image: mrcas/kapowarr:v1.3.2
+          # Tick "Start search for missing volume" for you when you add a comic.
+          command: [bash, -c]
+          args:
+            - >-
+              sed -i 's/id="auto-search-input"/& checked/' /app/frontend/templates/add_volume.html;
+              exec /app/entrypoint.sh python3 /app/Kapowarr.py --LogFolder /app/logs
           env:
             - {name: PUID, value: "1000"}
             - {name: PGID, value: "1000"}
