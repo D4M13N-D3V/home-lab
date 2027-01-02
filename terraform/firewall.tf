@@ -64,7 +64,7 @@ resource "proxmox_virtual_environment_vm" "firewall" {
 
     # started: it's running after the first start, and Terraform shouldn't stop it.
     # startup: Ansible sets it, because only an administrator can.
-    # network_device: the runbook may turn on VLAN 2 for the internet port.
+    # network_device: the firewall-vlan command can change these.
     ignore_changes = [started, startup, network_device]
   }
 }

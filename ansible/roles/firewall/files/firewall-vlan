@@ -1,0 +1,36 @@
+#!/bin/bash
+# Google Fiber used to put its internet traffic on VLAN 2, and some lines may still do.
+# This switches that on or off for the cable from the fiber box ("internet") or the
+# cable to the router ("router"). It works without internet.
+#
+#   firewall-vlan                 show the current setting
+#   firewall-vlan internet on     or off
+#   firewall-vlan router on       or off
+set -euo pipefail
+vm=$(qm list | awk '$2 == "firewall" {print $1}')
+[ -n "$vm" ] || { echo "The firewall VM isn't on this server." >&2; exit 1; }
+
+case "${1:-}" in
+  internet) card=net0 ;;
+  router) card=net1 ;;
+  "") card= ;;
+  *) sed -n '2,9p' "$0"; exit 2 ;;
+esac
+
+if [ -n "$card" ]; then
+  plain=$(qm config "$vm" --current | sed -n "s/^$card: //p" | sed -E 's/,(tag|link_down)=[0-9]+//g')
+  case "${2:-}" in
+    on) new=$plain,tag=2 ;;
+    off) new=$plain ;;
+    *) echo "Say on or off." >&2; exit 2 ;;
+  esac
+  # Unplugging for a moment makes the other side ask for an address again.
+  qm set "$vm" --"$card" "$new,link_down=1" >/dev/null
+  sleep 3
+  qm set "$vm" --"$card" "$new" >/dev/null
+fi
+
+for pair in net0:internet net1:router; do
+  if qm config "$vm" --current | grep "^${pair%%:*}:" | grep -q 'tag=2'; then state=on; else state=off; fi
+  echo "VLAN 2 for the ${pair#*:} cable: $state"
+done

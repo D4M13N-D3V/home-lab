@@ -17,7 +17,7 @@ names and addresses out of these pages.
 - [Remote access](#remote-access)
 - [Backups](#backups)
 - [Known gaps](#known-gaps)
-- [Planned: the firewall](#planned-the-firewall)
+- [The firewall](#the-firewall)
 
 ## Design choices
 
@@ -41,6 +41,7 @@ flowchart TB
         a1["Control plane 1"]
         a2["Workers 1, 2, 3"]
         a3["pihole3"]
+        a4["Firewall"]
     end
     subgraph n2["Node 2"]
         b1["Control plane 2"]
@@ -61,6 +62,7 @@ flowchart TB
 | Talos worker | 9 | 8 | 32 GB | 40 GB, plus 500 GB for Longhorn |
 | Pi-hole | 3 | 1 | 1 GB | 10 GB |
 | Infisical (unprivileged container) | 1 | 2 | 4 GB | 20 GB |
+| OPNsense firewall | 1 | 4 | 4 GB | 20 GB |
 
 These are upper limits. Node 1 has less memory than its VMs are allowed in total,
 so they can't all use their full share at once.
@@ -209,10 +211,11 @@ backups come before anything that is.
 - **The lab and the home share one network,** so nothing filters traffic between
   them.
 
-## Planned: the firewall
+## The firewall
 
-An OPNsense VM on node 1 will sit between the fiber connection and the Google
-Fiber router. Until it exists, the connection goes straight to the router.
+An OPNsense VM on node 1, made to sit between the fiber connection and the Google
+Fiber router. It is built and tested, but **the cables haven't been moved yet**, so
+the connection still goes straight to the router.
 
 ```mermaid
 flowchart TD
@@ -246,7 +249,16 @@ flowchart TD
 **Ports 2 and 3 belong to the firewall alone.** Proxmox itself must never have an
 address on them, IPv6 included, because that would put the host on the internet
 in front of its own firewall. Linux can give a bridge an IPv6 address by itself,
-so IPv6 has to be turned off on those ports and their bridges.
+so IPv6 is turned off on those ports and their bridges.
+
+The VM has a third connection, to the home network. It is only for managing the
+firewall: its web page, SSH with a key, and ping. Nothing is routed through it, and
+the firewall doesn't hand out addresses there.
+
+OPNsense gives the router an address on a small network of its own, and it blocks
+everything that comes in from the internet unasked. IPv6 is off. UDP traffic keeps
+the port number the router chose, because Tailscale, games and calls often can't
+connect directly through two layers of NAT otherwise.
 
 What this layout costs:
 
@@ -260,5 +272,6 @@ What this layout costs:
   that.
 - **Speed tops out at about 1 Gbit/s,** the limit of the servers' network ports.
 
-Still to confirm: whether the fiber handoff is an Ethernet connection. The layout
-depends on it.
+The fiber handoff is an Ethernet connection. What isn't known yet is whether the line
+needs VLAN 2, as Google Fiber's used to. `firewall-vlan` on node 1 switches that on
+or off without internet.

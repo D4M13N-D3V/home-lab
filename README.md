@@ -55,6 +55,7 @@ flowchart LR
 | Secrets | [Infisical](https://infisical.com/), delivered by [External Secrets](https://external-secrets.io/) | A container, and Kubernetes |
 | Media | [Jellyfin](https://jellyfin.org/) and the apps around it, in [`argocd/apps/media`](argocd/apps/media) | Kubernetes, with the files on a file server |
 | Chat | [The Lounge](https://thelounge.chat/), an IRC client that stays connected | Kubernetes |
+| Firewall | [OPNsense](https://opnsense.org/), ready but not yet in the internet's path | A VM |
 | Public access | [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/) | Kubernetes |
 | Remote access | [Tailscale](https://tailscale.com/) | Every machine except the Talos VMs |
 
@@ -85,11 +86,9 @@ After that, changing an app means pushing a commit.
 
 ## What's next
 
-1. Monitoring and alerts with ntfy, Beszel and Uptime Kuma
-2. A SeaweedFS storage server
-3. An OPNsense firewall in front of the home network
-4. Apps: a blog, a portfolio, Gitea with its own runners, and demos of my projects
-5. Prometheus and Grafana
+1. Moving the cables, so the internet goes through the OPNsense firewall
+2. Apps: a blog, a portfolio, Gitea with its own runners, and demos of my projects
+3. Prometheus and Grafana
 
 Automatic backups of the cluster are also still missing. The
 [architecture page](docs/architecture.md#known-gaps) lists the other gaps.

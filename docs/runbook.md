@@ -18,7 +18,8 @@ explains what the pieces are and why they are there.
   [6. Argo CD](#6-install-argo-cd),
   [7. Infisical](#7-set-up-infisical),
   [8. Secrets, certificates and DNS](#8-connect-secrets-certificates-and-dns),
-  [9. Tailscale](#9-connect-tailscale)
+  [9. Tailscale](#9-connect-tailscale),
+  [10. Firewall](#10-set-up-the-firewall)
 - [Everyday jobs](#everyday-jobs)
 - [Backups](#backups)
 - [After a power cut](#after-a-power-cut)
@@ -496,6 +497,53 @@ To test it, turn off Wi-Fi on a phone, turn on Tailscale and open a Proxmox page
 such as `https://192.0.2.11:8006`.
 
 The key is only used when a machine joins, so adding one later needs a new key.
+
+## 10. Set up the firewall
+
+It uses ports 2 and 3 on node 1, which must be free. Set `firewall` in
+`terraform.tfvars`, and `firewall_id` and `firewall_address` under `node1` in the
+inventory.
+
+Make a password for its web page:
+
+```bash
+security add-generic-password -s homelab-firewall -a root -w "$(openssl rand -hex 16)"
+```
+
+From `ansible/`, prepare the ports and download OPNsense:
+
+```bash
+ansible-playbook playbooks/firewall.yml --tags host
+```
+
+Create the VM, from `terraform/`:
+
+```bash
+terraform apply
+```
+
+Then start it for the first time, from `ansible/`. This fills in the settings from
+`roles/firewall/templates/config.xml.j2`, and does so only once. Later changes are
+made on the firewall's own web page.
+
+```bash
+ansible-playbook playbooks/firewall.yml
+```
+
+Its web page is at its address on the home network, with the user `root`. Nothing
+goes through the firewall until the cables are moved:
+
+1. Turn off the fiber box.
+2. Move its cable from the router's WAN port to port 2 on node 1.
+3. Connect port 3 on node 1 to the router's WAN port.
+4. Turn the fiber box on, wait 2 minutes, then restart the router.
+
+**To undo it,** move the fiber box's cable back to the router's WAN port and restart
+both. No settings need changing.
+
+If the firewall's **Internet** interface gets no address, the line may need VLAN 2.
+On node 1, run `firewall-vlan internet on`. If that interface is fine but the router
+isn't, try `firewall-vlan router on`.
 
 ## Everyday jobs
 

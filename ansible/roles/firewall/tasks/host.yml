@@ -11,6 +11,12 @@
   ansible.builtin.command: ifup --force vmbr1 vmbr2
   when: firewall_ports is changed
 
+- name: Install the command that switches VLAN 2 on or off
+  ansible.builtin.copy:
+    src: firewall-vlan
+    dest: /usr/local/sbin/firewall-vlan
+    mode: "0755"
+
 - name: Look up addresses on those ports
   ansible.builtin.shell: for i in vmbr1 vmbr2 {{ firewall_internet_port }} {{ firewall_router_port }}; do ip -o addr show dev $i; done
   register: firewall_addresses
