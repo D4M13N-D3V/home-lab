@@ -213,9 +213,8 @@ backups come before anything that is.
 
 ## The firewall
 
-An OPNsense VM on node 3, made to sit between the fiber connection and the Google
-Fiber router. It is built and tested, but **the cables haven't been moved yet**, so
-the connection still goes straight to the router.
+An OPNsense VM on node 3 that sits between the fiber connection and the Google
+Fiber router. All the home's internet traffic goes through it.
 
 It's on node 3 because that server has four network ports and enough memory for all
 its VMs at once. Node 1 has the ports but not the memory.
@@ -265,7 +264,7 @@ connect directly through two layers of NAT otherwise.
 
 What this layout costs:
 
-- **Node 3 becomes a single point of failure for the internet.** The way back is
+- **Node 3 is a single point of failure for the internet.** The way back is
   to move the fiber cable to the Google router again. The home network keeps
   working in the meantime.
 - **There are two layers of NAT,** so a port forward would have to be set up on

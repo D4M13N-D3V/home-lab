@@ -538,6 +538,9 @@ goes through the firewall until the cables are moved:
 3. Connect port 3 on node 3 to the router's WAN port.
 4. Turn the fiber box on, wait 2 minutes, then restart the router.
 
+Don't swap ports 2 and 3. If the internet side shows an address from the home network,
+they are the wrong way round.
+
 **To undo it,** move the fiber box's cable back to the router's WAN port and restart
 both. No settings need changing.
 
