@@ -35,6 +35,9 @@ spec:
                 - secretRef: {name: usenet, optional: true}
               volumeMounts:
                 - {name: scripts, mountPath: /scripts}
+                - {name: media, mountPath: /media}
           volumes:
             - name: scripts
               configMap: {name: media-connect}
+            - name: media
+              nfs: {server: 192.168.1.7, path: /}

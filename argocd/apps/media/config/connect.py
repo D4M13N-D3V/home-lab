@@ -579,7 +579,9 @@ def replace_small_copies(name, api):
     # Keep replaced files for a week, in case the new one turns out worse.
     files, _ = call("GET", f"{api}/config/mediamanagement", headers=ARR)
     if not files["recycleBin"]:
-        files.update(recycleBin=f"/media/downloads/replaced/{name.lower()}", recycleBinCleanupDays=7)
+        folder = f"/media/downloads/replaced/{name.lower()}"
+        os.makedirs(folder, exist_ok=True)
+        files.update(recycleBin=folder, recycleBinCleanupDays=7)
         call("PUT", f"{api}/config/mediamanagement/{files['id']}", files, ARR)
     templates, _ = call("GET", f"{api}/customformat/schema", headers=ARR)
     group = next(t for t in templates if t["implementation"] == "ReleaseGroupSpecification")
