@@ -467,8 +467,10 @@ def usenet():
     news = usenet_servers(settings.get("servers", []))
     search = usenet_search()
     if news and search:
+        working = usenet_login_works()
         for name, api in (("Radarr", RADARR), ("Sonarr", SONARR), ("Lidarr", LIDARR), ("Readarr", READARR)):
             prefer_usenet(name, api)
+            allow_usenet(name, api, working)
     else:
         print(f"Usenet isn't in use yet. News server: {news}, search site: {search}")
 
@@ -491,6 +493,29 @@ def usenet_servers(existing):
                 optional=priority, enable=1, notes=notes)
         changed(f"SABnzbd news server: {name}")
     return True
+
+
+def usenet_login_works():
+    user, password = os.environ.get("USENET_USERNAME"), os.environ.get("USENET_PASSWORD")
+    if not user or not password:
+        return True  # the servers were added by hand, so there's no login here to try
+    answer = sabnzbd("config", name="test_server", host="news.frugalusenet.com", port=563, ssl=1,
+                     username=user, password=password, connections=1)["value"]
+    if not answer["result"]:
+        print("The news server refused us, so only torrents for now:", answer["message"].replace(password, "***"))
+    return answer["result"]
+
+
+def allow_usenet(name, api, allowed):
+    """Without this, downloads would wait forever on a news server that refuses our login."""
+    delays, _ = call("GET", f"{api}/delayprofile", headers=ARR)
+    delay = next(d for d in delays if not d["tags"])
+    usenet = next((i for i in delay.get("items", []) if i["name"] == "Usenet"), None)
+    place, field = (usenet, "allowed") if usenet else (delay, "enableUsenet")
+    if place[field] != allowed:
+        place[field] = allowed
+        call("PUT", f"{api}/delayprofile/{delay['id']}", delay, ARR)
+        changed(f"{name}: Usenet {'on' if allowed else 'off'}")
 
 
 def usenet_search():
