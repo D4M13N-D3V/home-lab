@@ -23,7 +23,7 @@
 
 # Talos isn't here because it has no package manager or SSH.
 - name: Put every machine except Talos on Tailscale
-  hosts: proxmox:pihole:infisical:monitor:files:media
+  hosts: proxmox:pihole:infisical:monitor:files
   become: true
   serial: 1
   gather_facts: false
