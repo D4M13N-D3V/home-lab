@@ -1,0 +1,119 @@
+# Runs a small AI model on the processor: a chat page, and an OpenAI-style API at /v1.
+# It has no login, so it stays on the home network. Don't add it to the Cloudflare tunnel.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: openset-llm
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests: {storage: 10Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: openset-llm
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: openset-llm}
+  template:
+    metadata:
+      labels: {app: openset-llm}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # iris has the most cores.
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - {key: topology.kubernetes.io/zone, operator: In, values: [iris]}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: openset-llm
+          image: ghcr.io/opensetlabs/openset-llm:v0.3.8@sha256:be10f3ec9ab3783ba4d2bf09a503dfa3b0cff8dc89e085e91ee465b1082f60c3
+          command: [bash, -ec]
+          args:
+            - |
+              # At startup it opens the code for every kind of processor to pick the best one.
+              # The five newest crash these older Xeons just by being opened, so leave them out.
+              cp -a /opt/openset-llm/bin "$OPENSET_LLM_HOME/"
+              for new in cascadelake cooperlake icelake sapphirerapids zen4; do
+                rm -f "$OPENSET_LLM_HOME/bin/libggml-cpu-$new.so"
+              done
+              ln -s /data/models "$OPENSET_LLM_HOME/models"
+              # Downloads the model the first time. --no-mtp skips an extra that only helps newer processors.
+              [ -f "/data/models/$OPENSET_LLM_MODEL/model.gguf" ] ||
+                /opt/openset-llm/app/install.sh --model-only --no-mtp
+              exec /opt/openset-llm/app/serve --host 0.0.0.0 --port 8080 --threads 6
+          env:
+            # 2b is faster, 9b is smarter but slower.
+            - {name: OPENSET_LLM_MODEL, value: 4b}
+            - {name: OPENSET_LLM_HOME, value: /work/openset-llm}
+            - {name: HOME, value: /work}
+          ports:
+            - containerPort: 8080
+          startupProbe:
+            httpGet: {path: /health, port: 8080}
+            periodSeconds: 10
+            failureThreshold: 120
+          readinessProbe:
+            httpGet: {path: /health, port: 8080}
+            timeoutSeconds: 10
+          resources:
+            requests: {cpu: 500m, memory: 3Gi}
+            limits: {cpu: "6", memory: 6Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: models, mountPath: /data/models}
+            - {name: work, mountPath: /work/openset-llm}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: models
+          persistentVolumeClaim: {claimName: openset-llm}
+        - name: work
+          emptyDir: {sizeLimit: 5Gi}
+        - name: tmp
+          emptyDir: {sizeLimit: 1Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: openset-llm
+spec:
+  selector: {app: openset-llm}
+  ports:
+    - port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: openset-llm
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: llm.home.d4m13n.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: openset-llm, port: {number: 8080}}
