@@ -1,0 +1,56 @@
+# Starts the VM for the first time with its settings already filled in. Later changes
+# are made on OPNsense's own web page, so this leaves a configured firewall alone.
+- name: See if the firewall is already set up
+  ansible.builtin.stat:
+    path: /etc/pve/priv/firewall-{{ firewall_id }}-done
+  register: firewall_done
+
+- name: Set up the firewall
+  when: not firewall_done.stat.exists
+  block:
+    - name: Make a folder for the settings
+      ansible.builtin.file:
+        path: /root/firewall-settings/conf
+        state: directory
+        mode: "0700"
+
+    - name: Write the settings
+      ansible.builtin.template:
+        src: config.xml.j2
+        dest: /root/firewall-settings/conf/config.xml
+        mode: "0600"
+      no_log: true
+
+    - name: Put the settings on a virtual CD
+      ansible.builtin.command: >-
+        genisoimage -quiet -R -V SETTINGS -o /var/lib/vz/template/iso/firewall-settings.iso /root/firewall-settings
+
+    - name: Insert the CD
+      ansible.builtin.command: qm set {{ firewall_id }} --ide2 local:iso/firewall-settings.iso,media=cdrom
+
+    # The house has no internet without it, so it goes first after a power cut.
+    - name: Make it the first VM to start
+      ansible.builtin.command: qm set {{ firewall_id }} --startup order=1,up=30
+
+    - name: Start the firewall and have it read the CD
+      ansible.builtin.script: first_start.py {{ firewall_id }}
+      args:
+        executable: python3
+
+    - name: Remember that it's set up
+      ansible.builtin.file:
+        path: /etc/pve/priv/firewall-{{ firewall_id }}-done
+        state: touch
+        mode: "0600"
+  always:
+    - name: Take the CD out
+      ansible.builtin.command: qm set {{ firewall_id }} --delete ide2
+      failed_when: false
+
+    - name: Delete the settings from the server
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /root/firewall-settings
+        - /var/lib/vz/template/iso/firewall-settings.iso

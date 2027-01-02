@@ -1,0 +1,8 @@
+firewall_version: "26.7"
+firewall_checksum: 28d5e2f37e40d87468a924e3006ef10e2ddc6de485b85333d9e3958c84d0cb9d
+# The server's network ports that belong to the firewall alone.
+firewall_internet_port: eno2 # port 2, the cable from the fiber box
+firewall_router_port: eno3 # port 3, the cable to the router's WAN port
+# The small network between the firewall and the router.
+firewall_router_network: 10.10.0
+firewall_web_name: firewall.home.d4m13n.dev

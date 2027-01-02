@@ -1,0 +1,19 @@
+# The OPNsense firewall VM. Run it with "--tags host" before Terraform creates the VM,
+# and without tags afterwards.
+- name: Set up the firewall on node 1
+  hosts: node1
+  gather_facts: false
+  vars:
+    firewall_password_hash: "{{ lookup('ansible.builtin.pipe', \"security find-generic-password -s homelab-firewall -a root -w | htpasswd -niBC 10 root | cut -d: -f2\") }}"
+    firewall_ssh_key: "{{ lookup('ansible.builtin.file', '~/.ssh/homelab_proxmox.pub') }}"
+  tasks:
+    - name: Prepare the server
+      ansible.builtin.import_role:
+        name: firewall
+        tasks_from: host
+      tags: host
+
+    - name: Start the firewall for the first time
+      ansible.builtin.import_role:
+        name: firewall
+        tasks_from: first_start

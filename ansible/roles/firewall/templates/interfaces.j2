@@ -1,0 +1,19 @@
+# {{ ansible_managed }}
+# The firewall VM's two ports. This server must never have an address on them,
+# because nothing would stand between it and the internet. That's why IPv6 is off
+# here too: Linux would otherwise pick an address by itself.
+{% for bridge, port, what in [('vmbr1', firewall_internet_port, 'Internet'), ('vmbr2', firewall_router_port, 'Router')] %}
+
+# {{ what }}
+auto {{ bridge }}
+iface {{ bridge }} inet manual
+	bridge-ports {{ port }}
+	bridge-stp off
+	bridge-fd 0
+{% if bridge == 'vmbr1' %}
+	bridge-vlan-aware yes
+	bridge-vids 2
+{% endif %}
+	post-up echo 1 > /proc/sys/net/ipv6/conf/{{ port }}/disable_ipv6
+	post-up echo 1 > /proc/sys/net/ipv6/conf/{{ bridge }}/disable_ipv6
+{% endfor %}

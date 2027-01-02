@@ -1,0 +1,166 @@
+<?xml version="1.0"?>
+<opnsense>
+  <theme>opnsense</theme>
+  <system>
+    <optimization>normal</optimization>
+    <hostname>firewall</hostname>
+    <domain>home.arpa</domain>
+    <dnsallowoverride>1</dnsallowoverride>
+    <dnsallowoverride_exclude/>
+    <group>
+      <name>admins</name>
+      <description>System Administrators</description>
+      <scope>system</scope>
+      <gid>1999</gid>
+      <member>0</member>
+      <priv>page-all</priv>
+    </group>
+    <user>
+      <name>root</name>
+      <descr>System Administrator</descr>
+      <scope>system</scope>
+      <groupname>admins</groupname>
+      <password>{{ firewall_password_hash }}</password>
+      <authorizedkeys>{{ firewall_ssh_key | b64encode }}</authorizedkeys>
+      <uid>0</uid>
+    </user>
+    <timezone>America/New_York</timezone>
+    <timeservers>0.opnsense.pool.ntp.org 1.opnsense.pool.ntp.org 2.opnsense.pool.ntp.org 3.opnsense.pool.ntp.org</timeservers>
+    <webgui>
+      <protocol>https</protocol>
+      <althostnames>{{ firewall_web_name }}</althostnames>
+    </webgui>
+    <disablenatreflection>yes</disablenatreflection>
+    <usevirtualterminal>1</usevirtualterminal>
+    <primaryconsole>serial</primaryconsole>
+    <secondaryconsole>video</secondaryconsole>
+    <serialspeed>115200</serialspeed>
+    <powerd_ac_mode>hadp</powerd_ac_mode>
+    <powerd_battery_mode>hadp</powerd_battery_mode>
+    <powerd_normal_mode>hadp</powerd_normal_mode>
+    <bogons>
+      <interval>monthly</interval>
+    </bogons>
+    <pf_share_forward>1</pf_share_forward>
+    <lb_use_sticky>1</lb_use_sticky>
+    <!-- Keys only, no passwords -->
+    <ssh>
+      <group>admins</group>
+      <enabled>enabled</enabled>
+      <noauto>1</noauto>
+      <permitrootlogin>1</permitrootlogin>
+    </ssh>
+  </system>
+  <interfaces>
+    <!-- Port 2: the fiber box. IPv6 stays off, so nothing gets around the Pi-holes. -->
+    <wan>
+      <enable>1</enable>
+      <if>vtnet0</if>
+      <descr>Internet</descr>
+      <ipaddr>dhcp</ipaddr>
+      <blockpriv>1</blockpriv>
+      <blockbogons>1</blockbogons>
+    </wan>
+    <!-- Port 3: the router -->
+    <lan>
+      <enable>1</enable>
+      <if>vtnet1</if>
+      <descr>Router</descr>
+      <ipaddr>{{ firewall_router_network }}.1</ipaddr>
+      <subnet>24</subnet>
+    </lan>
+    <!-- The home network, only for managing the firewall -->
+    <opt1>
+      <enable>1</enable>
+      <if>vtnet2</if>
+      <descr>Home</descr>
+      <ipaddr>{{ firewall_address }}</ipaddr>
+      <subnet>24</subnet>
+    </opt1>
+  </interfaces>
+  <!-- Gives the router its address -->
+  <dnsmasq>
+    <enable>1</enable>
+    <port>53053</port>
+    <interface>lan</interface>
+    <dhcp>
+      <enable_ra>0</enable_ra>
+    </dhcp>
+    <dhcp_ranges>
+      <interface>lan</interface>
+      <start_addr>{{ firewall_router_network }}.100</start_addr>
+      <end_addr>{{ firewall_router_network }}.199</end_addr>
+    </dhcp_ranges>
+  </dnsmasq>
+  <unbound>
+    <enable>1</enable>
+  </unbound>
+  <nat>
+    <outbound>
+      <mode>hybrid</mode>
+    </outbound>
+  </nat>
+  <filter/>
+  <rrd>
+    <enable/>
+  </rrd>
+  <ntpd>
+    <prefer>0.opnsense.pool.ntp.org</prefer>
+    <ispool>0.opnsense.pool.ntp.org 1.opnsense.pool.ntp.org 2.opnsense.pool.ntp.org 3.opnsense.pool.ntp.org</ispool>
+  </ntpd>
+  <OPNsense>
+    <Firewall>
+      <Filter>
+        <rules>
+{% for rule in [
+  {'name': 'Let the router reach the internet', 'from': 'lan', 'protocol': 'any', 'source': 'lan', 'to': 'any', 'port': ''},
+  {'name': 'Web page, from the home network', 'from': 'opt1', 'protocol': 'TCP', 'source': 'opt1', 'to': 'opt1ip', 'port': '443'},
+  {'name': 'SSH, from the home network', 'from': 'opt1', 'protocol': 'TCP', 'source': 'opt1', 'to': 'opt1ip', 'port': '22'},
+  {'name': 'Ping, from the home network', 'from': 'opt1', 'protocol': 'ICMP', 'source': 'opt1', 'to': 'opt1ip', 'port': ''},
+] %}
+          <rule uuid="{{ rule.name | to_uuid }}">
+            <enabled>1</enabled>
+            <statetype>keep</statetype>
+            <sequence>{{ loop.index * 10 }}</sequence>
+            <action>pass</action>
+            <quick>1</quick>
+            <interfacenot>0</interfacenot>
+            <interface>{{ rule.from }}</interface>
+            <direction>in</direction>
+            <ipprotocol>inet</ipprotocol>
+            <protocol>{{ rule.protocol }}</protocol>
+            <source_net>{{ rule.source }}</source_net>
+            <source_not>0</source_not>
+            <destination_net>{{ rule.to }}</destination_net>
+            <destination_not>0</destination_not>
+            <destination_port>{{ rule.port }}</destination_port>
+            <description>{{ rule.name }}</description>
+          </rule>
+{% endfor %}
+        </rules>
+        <!-- Keeps the router's port numbers. Without this, Tailscale, games and calls
+             often can't connect directly through two layers of NAT. -->
+        <snatrules>
+          <rule uuid="{{ 'Keep UDP port numbers' | to_uuid }}">
+            <enabled>1</enabled>
+            <nonat>0</nonat>
+            <sequence>10</sequence>
+            <interface>wan</interface>
+            <ipprotocol>inet</ipprotocol>
+            <protocol>UDP</protocol>
+            <source_net>lan</source_net>
+            <source_not>0</source_not>
+            <destination_net>any</destination_net>
+            <destination_not>0</destination_not>
+            <target>wanip</target>
+            <staticnatport>1</staticnatport>
+            <log>0</log>
+            <description>Keep UDP port numbers</description>
+          </rule>
+        </snatrules>
+        <npt/>
+        <onetoone/>
+      </Filter>
+    </Firewall>
+  </OPNsense>
+</opnsense>
