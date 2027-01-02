@@ -79,3 +79,16 @@ spec:
   data:
     - secretKey: key
       remoteRef: {key: PROTONVPN_PRIVATE_KEY}
+---
+# The Usenet logins also come from Infisical. The connect job uses each one once it's there.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: usenet
+spec:
+  refreshInterval: 5m
+  secretStoreRef: {kind: ClusterSecretStore, name: infisical}
+  target: {name: usenet}
+  dataFrom:
+    - find:
+        name: {regexp: "^(USENET_USERNAME|USENET_PASSWORD|NZBGEEK_API_KEY)$"}

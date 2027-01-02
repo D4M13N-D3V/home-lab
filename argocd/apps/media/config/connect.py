@@ -26,6 +26,7 @@ LIDARR = "http://lidarr:8686/api/v1"
 READARR = "http://readarr:8787/api/v1"
 PROWLARR = "http://prowlarr:9696/api/v1"
 JELLYFIN = "http://jellyfin:8096"
+SABNZBD = "http://sabnzbd:8080/api"
 SEERR = "http://seerr:5055/api/v1"
 BAZARR = "http://bazarr:6767/api"
 
@@ -443,9 +444,120 @@ def downloads():
                 {**client, **category}, {"enable": True})
 
 
+def sabnzbd(mode, **options):
+    answer, _ = call("POST", SABNZBD, {"mode": mode, "apikey": KEY, "output": "json", **options}, form=True)
+    if isinstance(answer, dict) and answer.get("error"):
+        raise SystemExit(f"SABnzbd {mode}: {answer['error']}")
+    return answer
+
+
+def usenet():
+    """Set up SABnzbd, and prefer it over torrents once it has a news server and a search site."""
+    wait_for("http://sabnzbd:8080/")
+    settings = sabnzbd("get_config")["config"]
+    categories = [category["name"] for category in settings.get("categories", [])]
+    for name, api, category, field in (
+            ("Radarr", RADARR, "radarr", "movieCategory"), ("Sonarr", SONARR, "tv-sonarr", "tvCategory"),
+            ("Lidarr", LIDARR, "lidarr", "musicCategory"), ("Readarr", READARR, "readarr", "musicCategory")):
+        if category not in categories:
+            sabnzbd("set_config", section="categories", keyword=category, dir=category, pp=3)
+            changed(f"SABnzbd folder: {category}")
+        arr_add(name, api, "downloadclient", "Sabnzbd", "SABnzbd", {
+            "host": "sabnzbd", "port": 8080, "apiKey": KEY, field: category}, {"enable": True})
+    news = usenet_servers(settings.get("servers", []))
+    search = usenet_search()
+    if news and search:
+        for name, api in (("Radarr", RADARR), ("Sonarr", SONARR), ("Lidarr", LIDARR), ("Readarr", READARR)):
+            prefer_usenet(name, api)
+    else:
+        print(f"Usenet isn't in use yet. News server: {news}, search site: {search}")
+
+
+def usenet_servers(existing):
+    """Use the login from Infisical, and follow it when it changes there."""
+    user, password = os.environ.get("USENET_USERNAME"), os.environ.get("USENET_PASSWORD")
+    if not user or not password:
+        return any(server["enable"] for server in existing)
+    # SABnzbd doesn't show its passwords, so this mark is how we notice a new one.
+    mark = hmac.new(INTERNAL.encode(), f"{user}:{password}".encode(), hashlib.sha256).hexdigest()[:12]
+    notes = f"The login comes from Infisical ({mark})"
+    # The bonus server only fills in what the main one is missing. It allows 1,000 GB a month.
+    for name, host, connections, priority in (
+            ("frugal", "news.frugalusenet.com", 20, 0), ("frugal-bonus", "bonus.frugalusenet.com", 10, 1)):
+        if any(server["name"] == name and server["notes"] == notes for server in existing):
+            continue
+        sabnzbd("set_config", section="servers", keyword=name, displayname=name, host=host, port=563, ssl=1,
+                username=user, password=password, connections=connections, priority=priority,
+                optional=priority, enable=1, notes=notes)
+        changed(f"SABnzbd news server: {name}")
+    return True
+
+
+def usenet_search():
+    """Add NZBgeek to Prowlarr, which passes it on to the other apps. Any other Usenet site is fine too."""
+    sites, _ = call("GET", f"{PROWLARR}/indexer", headers=ARR)
+    if any(site["protocol"] == "usenet" and site["enable"] for site in sites):
+        return True
+    key = os.environ.get("NZBGEEK_API_KEY")
+    if not key or any(site["name"] == "NZBgeek" for site in sites):
+        return False
+    templates, _ = call("GET", f"{PROWLARR}/indexer/schema", headers=ARR)
+    site = next(t for t in templates if t["name"] == "NZBgeek")
+    profiles, _ = call("GET", f"{PROWLARR}/appprofile", headers=ARR)
+    for field in site["fields"]:
+        if field["name"] == "apiKey":
+            field["value"] = key
+    site.pop("presets", None)
+    site.update(enable=True, appProfileId=profiles[0]["id"])
+    try:
+        call("POST", f"{PROWLARR}/indexer", site, ARR)
+    except SystemExit as error:  # the answer can repeat the key, so keep it out of the log
+        raise SystemExit(str(error).replace(key, "(key)")) from None
+    changed("Prowlarr: NZBgeek")
+    return True
+
+
+def prefer_usenet(name, api):
+    """Try Usenet first, and torrents when it has nothing. This only happens once for each app."""
+    minutes = 60  # how long a brand new torrent waits, so Usenet has time to get it too
+    delays, _ = call("GET", f"{api}/delayprofile", headers=ARR)
+    delay = next(d for d in delays if not d["tags"])
+    torrents = next((i for i in delay.get("items", []) if i["name"] == "Torrent"), None)
+    if (torrents["delay"] if torrents else delay["torrentDelay"]) > 0:
+        return
+    # These apps compare quality before they compare Usenet with torrents. So that a slightly
+    # better torrent doesn't win, count all kinds of 1080p as equally good. Music and books keep
+    # their order, because there it's the difference between lossless and MP3.
+    if api in (RADARR, SONARR):
+        profiles, _ = call("GET", f"{api}/qualityprofile", headers=ARR)
+        for profile in profiles:
+            if profile["name"] == "HD-1080p" and group_qualities(profile):
+                call("PUT", f"{api}/qualityprofile/{profile['id']}", profile, ARR)
+                changed(f"{name}: all 1080p counts as equal")
+    if torrents:
+        torrents["delay"] = minutes
+    else:
+        delay.update(preferredProtocol="usenet", torrentDelay=minutes)
+    call("PUT", f"{api}/delayprofile/{delay['id']}", delay, ARR)
+    changed(f"{name}: Usenet first")
+
+
+def group_qualities(profile):
+    """Put every quality the profile allows into one group. Returns False if there's nothing to do."""
+    allowed = [item for item in profile["items"] if item["allowed"]]
+    if len(allowed) < 2:
+        return False
+    members = [quality for item in allowed for quality in (item["items"] or [item])]
+    group = {"id": 1100, "name": "1080p", "allowed": True, "items": members}
+    place = profile["items"].index(allowed[-1])
+    items = profile["items"][:place] + [group] + profile["items"][place + 1:]
+    profile.update(items=[item for item in items if item not in allowed], cutoff=group["id"])
+    return True
+
+
 def main():
     failed = []
-    for step in (arrs, jellyfin_links, seerr, bazarr, downloads, kapowarr, autobrr, jellystat,
+    for step in (arrs, jellyfin_links, seerr, bazarr, downloads, usenet, kapowarr, autobrr, jellystat,
                  dispatcharr, profilarr, tdarr, lidify):
         try:
             step()

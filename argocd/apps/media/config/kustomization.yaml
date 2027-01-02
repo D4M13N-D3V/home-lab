@@ -9,6 +9,7 @@ resources:
   - radarr.yaml
   - sonarr.yaml
   - qbittorrent.yaml
+  - sabnzbd.yaml
   - lidarr.yaml
   - lidify.yaml
   - lidify-analyzer.yaml

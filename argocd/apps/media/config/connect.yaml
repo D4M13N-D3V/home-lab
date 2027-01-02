@@ -30,6 +30,9 @@ spec:
                   valueFrom: {secretKeyRef: {name: media-login, key: password}}
                 - name: INTERNAL_KEY
                   valueFrom: {secretKeyRef: {name: media-internal, key: password}}
+              # These are empty until they've been added in Infisical.
+              envFrom:
+                - secretRef: {name: usenet, optional: true}
               volumeMounts:
                 - {name: scripts, mountPath: /scripts}
           volumes:

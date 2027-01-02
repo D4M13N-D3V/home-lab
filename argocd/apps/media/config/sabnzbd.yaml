@@ -1,0 +1,82 @@
+# Downloads from Usenet. It talks to the news server over an encrypted connection,
+# and nobody connects to it, so unlike qBittorrent it doesn't need the VPN.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: sabnzbd
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests: {storage: 2Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sabnzbd
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: sabnzbd}
+  template:
+    metadata:
+      labels: {app: sabnzbd}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {fsGroup: 1000, fsGroupChangePolicy: OnRootMismatch}
+      initContainers:
+        - name: first-settings
+          image: python:3.14.11-alpine3.25
+          command: [python3, /scripts/seed.py, sabnzbd]
+          env:
+            - {name: DOMAIN, value: home.d4m13n.dev}
+            - name: API_KEY
+              valueFrom: {secretKeyRef: {name: media-api-key, key: password}}
+            - name: PASSWORD
+              valueFrom: {secretKeyRef: {name: media-login, key: password}}
+          securityContext: {runAsUser: 1000, runAsGroup: 1000}
+          volumeMounts:
+            - {name: config, mountPath: /config}
+            - {name: scripts, mountPath: /scripts}
+      containers:
+        - name: sabnzbd
+          image: lscr.io/linuxserver/sabnzbd:5.2.1
+          env:
+            - {name: PUID, value: "1000"}
+            - {name: PGID, value: "1000"}
+            - {name: TZ, value: Etc/UTC}
+          ports:
+            - containerPort: 8080
+          startupProbe:
+            tcpSocket: {port: 8080}
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            tcpSocket: {port: 8080}
+            timeoutSeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 2Gi}
+          volumeMounts:
+            - {name: config, mountPath: /config}
+            - {name: media, mountPath: /media}
+      volumes:
+        - name: config
+          persistentVolumeClaim: {claimName: sabnzbd}
+        - name: media
+          nfs: {server: 192.168.1.7, path: /}
+        - name: scripts
+          configMap: {name: media-scripts}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sabnzbd
+spec:
+  selector: {app: sabnzbd}
+  ports:
+    - port: 8080

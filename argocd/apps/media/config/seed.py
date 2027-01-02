@@ -1,6 +1,6 @@
 """Write an app's settings file before the app starts.
 
-Bazarr and qBittorrent only get their first settings, so changes you make in them
+Bazarr, qBittorrent and SABnzbd only get their first settings, so changes you make in them
 are kept. The other three have no settings page: this file is where you change them.
 """
 
@@ -51,6 +51,19 @@ WebUI\Password_PBKDF2="@ByteArray({hashed})"
 """
 
 
+def sabnzbd():
+    return "sabnzbd.ini", f"""__version__ = 19
+[misc]
+username = admin
+password = {PASSWORD}
+api_key = {KEY}
+host_whitelist = sabnzbd, sabnzbd.{os.environ.get("DOMAIN", "")}
+download_dir = /media/downloads/usenet/incomplete
+complete_dir = /media/downloads/usenet/complete
+cache_limit = 512M
+"""
+
+
 def cross_seed():
     """Finds other sites that want the files you already have, and shares them there too."""
     request = urllib.request.Request("http://prowlarr:9696/api/v1/indexer", headers={"X-Api-Key": KEY})
@@ -97,7 +110,8 @@ def decluttarr():
         "instances": {"radarr": app("radarr", 7878), "sonarr": app("sonarr", 8989),
                       "lidarr": app("lidarr", 8686), "readarr": app("readarr", 8787)},
         "download_clients": {"qbittorrent": [{
-            "base_url": "http://qbittorrent:8080", "username": "admin", "password": PASSWORD}]},
+            "base_url": "http://qbittorrent:8080", "username": "admin", "password": PASSWORD}],
+            "sabnzbd": [{"base_url": "http://sabnzbd:8080", "api_key": KEY}]},
     }, indent=2)
 
 
@@ -142,10 +156,10 @@ def janitorr():
 
 
 app = sys.argv[1]
-name, text = {"bazarr": bazarr, "qbittorrent": qbittorrent, "cross-seed": cross_seed,
+name, text = {"bazarr": bazarr, "qbittorrent": qbittorrent, "sabnzbd": sabnzbd, "cross-seed": cross_seed,
               "decluttarr": decluttarr, "janitorr": janitorr}[app]()
 path = pathlib.Path("/config") / name
-if app not in ("bazarr", "qbittorrent") or not path.exists():
+if app not in ("bazarr", "qbittorrent", "sabnzbd") or not path.exists():
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
     print("wrote", path)
