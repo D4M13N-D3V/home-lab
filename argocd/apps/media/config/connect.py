@@ -291,6 +291,10 @@ def kapowarr():
             "file_naming_special_version": "{series_name} - {special_version} ({year})",
             "file_naming_vai": "{series_name} - Volume {issue_number} ({year})"})
         changed("Kapowarr: issue names")
+    if settings["result"]["create_empty_volume_folders"]:
+        # Otherwise comics without any files, and ones you removed, show up in Jellyfin as empty folders.
+        call("PUT", f"{url}/settings?{key}", {"create_empty_volume_folders": False, "delete_empty_folders": True})
+        changed("Kapowarr: no empty folders")
     clients, _ = call("GET", f"{url}/externalclients?{key}")
     if not clients["result"] and running("http://qbittorrent:8080/"):
         call("POST", f"{url}/externalclients?{key}", {
