@@ -472,7 +472,7 @@ def usenet():
             prefer_usenet(name, api)
             allow_usenet(name, api, working)
         for name, api in (("Radarr", RADARR), ("Sonarr", SONARR)):
-            replace_small_copies(name, api)
+            choose_copies(name, api)
     else:
         print(f"Usenet isn't in use yet. News server: {news}, search site: {search}")
 
@@ -569,12 +569,21 @@ def prefer_usenet(name, api):
     changed(f"{name}: Usenet first")
 
 
-def replace_small_copies(name, api):
-    """Some groups squeeze a movie until it's small. Take those only when there's nothing else,
-    and swap them for a normal copy when one turns up. The old file stays until then."""
-    label = "Small copy"
+def choose_copies(name, api):
+    """Steer away from copies nobody asked for. A copy below the lowest score is never taken, and one
+    below 0 only when there's nothing else. It's swapped when a normal copy turns up."""
+    wanted = [
+        # Some groups squeeze a movie until it's small.
+        ("Small copy", "ReleaseGroupSpecification", "^(YTS|YIFY|PSA|GalaxyRG|MeGusta)", False, -100),
+        # These usually start in the other language, even when the original is in there too.
+        ("Dubbed", "ReleaseTitleSpecification",
+         r"\b(German|French|TrueFrench|Italian|Spanish|Latino|Polish|Hindi|Dubbed)\b", False, -50)]
+    if api == SONARR:  # Radarr already has a setting for this. -2 means the show's own language.
+        wanted.append(("Wrong language", "LanguageSpecification", -2, True, -10000))
     formats, _ = call("GET", f"{api}/customformat", headers=ARR)
-    if any(item["name"] == label for item in formats):
+    existing = [item["name"] for item in formats]
+    wanted = [item for item in wanted if item[0] not in existing]
+    if not wanted:
         return
     # Keep replaced files for a week, in case the new one turns out worse.
     files, _ = call("GET", f"{api}/config/mediamanagement", headers=ARR)
@@ -584,22 +593,24 @@ def replace_small_copies(name, api):
         files.update(recycleBin=folder, recycleBinCleanupDays=7)
         call("PUT", f"{api}/config/mediamanagement/{files['id']}", files, ARR)
     templates, _ = call("GET", f"{api}/customformat/schema", headers=ARR)
-    group = next(t for t in templates if t["implementation"] == "ReleaseGroupSpecification")
-    group.pop("presets", None)
-    group.update(name="Release group", negate=False, required=True)
-    group["fields"][0]["value"] = "^(YTS|YIFY|PSA|GalaxyRG|MeGusta)"
-    small, _ = call("POST", f"{api}/customformat", {
-        "name": label, "includeCustomFormatWhenRenaming": False, "specifications": [group]}, ARR)
+    scores = {}
+    for label, kind, value, negate, score in wanted:
+        rule = json.loads(json.dumps(next(t for t in templates if t["implementation"] == kind)))
+        rule.pop("presets", None)
+        rule.update(name=label, negate=negate, required=True)
+        next(field for field in rule["fields"] if field["name"] == "value")["value"] = value
+        added, _ = call("POST", f"{api}/customformat", {
+            "name": label, "includeCustomFormatWhenRenaming": False, "specifications": [rule]}, ARR)
+        scores[added["id"]] = score
     profiles, _ = call("GET", f"{api}/qualityprofile", headers=ARR)
     for profile in profiles:
         if profile["name"] == "HD-1080p":
             for item in profile["formatItems"]:
-                if item["format"] == small["id"]:
-                    item["score"] = -100
-            # Anything that isn't a small copy scores 0, which is good enough to stop looking.
-            profile.update(upgradeAllowed=True, minFormatScore=-100, cutoffFormatScore=0)
+                item["score"] = scores.get(item["format"], item["score"])
+            # A normal copy scores 0, which is good enough to stop looking.
+            profile.update(upgradeAllowed=True, minFormatScore=-150, cutoffFormatScore=0)
             call("PUT", f"{api}/qualityprofile/{profile['id']}", profile, ARR)
-    changed(f"{name}: swap small copies for better ones")
+    changed(f"{name}: avoid {', '.join(item[0].lower() for item in wanted)}")
 
 
 def group_qualities(profile):
